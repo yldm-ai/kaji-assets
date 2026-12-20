@@ -17,3 +17,9 @@ cad board.cad.yaml board.glb
 cad board.cad.yaml board_countdown.glb -param w=2.2 -param h=1.0
 cad board.cad.yaml board_mobile.glb -param w=1.32 -param h=0.8
 cad shelf.cad.yaml shelf_tall.glb
+
+# The props a company type other than a game studio gets in place of the lobby statues and the lounge arcade cabinet (companyProps in kinds.go). The office loads them at run time, so they are written straight to models/prop_<name>.glb rather than baked into a room; the props without a glowing face are packed into one palette-atlas primitive.
+kiln cad award.cad.yaml -o ../prop_award.glb -palette-atlas >/dev/null
+kiln cad easel.cad.yaml -o ../prop_easel.glb -palette-atlas >/dev/null
+kiln cad kiosk.cad.yaml -o ../prop_kiosk.glb >/dev/null
+kiln cad camera.cad.yaml -o ../prop_camera.glb >/dev/null
