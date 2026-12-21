@@ -7,6 +7,7 @@ import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { assetUrl, formatBytes, hasPreviewVariant, previewAssetUrl } from "../api.ts";
+import { createRenderScheduler } from "../renderScheduler.ts";
 
 type CameraPreset = "iso" | "front" | "back" | "left" | "right" | "top";
 type BackdropMode = "dark" | "neutral" | "light";
@@ -259,46 +260,34 @@ export function GlbViewport({ asset }: GlbViewportProps) {
     const targetCenter = new THREE.Vector3(0, 0.5, 0);
     let fitDistance = 2.4;
 
-    // On-demand render loop: runs continuously only while interacting, damping, or auto-rotating.
-    let rafId = 0;
-    let interacting = false;
-    let settleFrames = 0;
-
-    const renderFrame = () => {
-      rafId = 0;
-      const moved = controls.update();
-      renderer.render(scene, camera);
-      if (interacting || controls.autoRotate || moved) {
-        settleFrames = 8;
-        rafId = requestAnimationFrame(renderFrame);
-      } else if (settleFrames > 0) {
-        settleFrames -= 1;
-        rafId = requestAnimationFrame(renderFrame);
-      }
-    };
-
-    const requestRender = (frames = 2) => {
-      settleFrames = Math.max(settleFrames, frames);
-      if (!rafId) {
-        rafId = requestAnimationFrame(renderFrame);
-      }
-    };
+    const scheduler = createRenderScheduler({
+      onFrame: () => {
+        const moved = controls.update();
+        renderer.render(scene, camera);
+        return moved;
+      },
+    });
 
     const onControlStart = () => {
-      interacting = true;
-      requestRender(8);
+      scheduler.setInteracting(true);
     };
     const onControlEnd = () => {
-      interacting = false;
-      requestRender(12);
+      scheduler.setInteracting(false);
     };
     const onControlChange = () => {
-      requestRender(4);
+      scheduler.request(4);
+    };
+    const onVisibilityChange = () => {
+      scheduler.setContinuous(autoRotateRef.current && !document.hidden);
+      if (!document.hidden) {
+        scheduler.request(2);
+      }
     };
 
     controls.addEventListener("start", onControlStart);
     controls.addEventListener("end", onControlEnd);
     controls.addEventListener("change", onControlChange);
+    document.addEventListener("visibilitychange", onVisibilityChange);
 
     const applyPreset = (preset: CameraPreset) => {
       const [dx, dy, dz] = PRESET_DIRS[preset];
@@ -306,14 +295,14 @@ export function GlbViewport({ asset }: GlbViewportProps) {
       camera.position.copy(targetCenter).addScaledVector(dir, fitDistance);
       controls.target.copy(targetCenter);
       controls.update();
-      requestRender(4);
+      scheduler.request(4);
     };
 
     const clearModel = () => {
       if (modelGroup.children.length === 0) return;
       disposeObject(modelGroup);
       modelGroup.clear();
-      requestRender(2);
+      scheduler.request(2);
     };
 
     const setModel = (root: THREE.Object3D) => {
@@ -345,27 +334,29 @@ export function GlbViewport({ asset }: GlbViewportProps) {
       clearModel,
       setWireframe: (enabled) => {
         setWireframe(modelGroup, enabled);
-        requestRender(2);
+        scheduler.request(2);
       },
       setGrid: (visible) => {
         grid.visible = visible;
-        requestRender(2);
+        scheduler.request(2);
       },
       setAxes: (visible) => {
         axes.visible = visible;
-        requestRender(2);
+        scheduler.request(2);
       },
       setAutoRotate: (enabled) => {
         controls.autoRotate = enabled;
-        requestRender(4);
+        scheduler.setContinuous(enabled && !document.hidden);
+        scheduler.request(4);
       },
       setBackdrop: (mode) => {
         scene.background = new THREE.Color(BACKDROPS[mode].hex);
-        requestRender(2);
+        scheduler.request(2);
       },
     };
 
-    requestRender(4);
+    scheduler.setContinuous(autoRotateRef.current && !document.hidden);
+    scheduler.request(4);
 
     const resizeObserver = new ResizeObserver(() => {
       const w = Math.max(1, container.clientWidth);
@@ -373,13 +364,14 @@ export function GlbViewport({ asset }: GlbViewportProps) {
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
-      requestRender(2);
+      scheduler.request(2);
     });
     resizeObserver.observe(container);
 
     return () => {
       handleRef.current = null;
-      if (rafId) cancelAnimationFrame(rafId);
+      scheduler.dispose();
+      document.removeEventListener("visibilitychange", onVisibilityChange);
       controls.removeEventListener("start", onControlStart);
       controls.removeEventListener("end", onControlEnd);
       controls.removeEventListener("change", onControlChange);
@@ -476,7 +468,7 @@ export function GlbViewport({ asset }: GlbViewportProps) {
       <div ref={hostRef} className="h-full w-full" />
 
       {/* Camera presets */}
-      <div className="pointer-events-auto absolute top-3 left-3 flex items-center gap-1 rounded-lg border border-hairline bg-surface-1/90 p-1 backdrop-blur-md">
+      <div className="pointer-events-auto absolute top-3 left-3 flex items-center gap-1 rounded-lg border border-hairline bg-surface-1/95 p-1">
         {(["iso", "front", "back", "left", "right", "top"] as const).map((preset) => (
           <button
             key={preset}
@@ -499,7 +491,7 @@ export function GlbViewport({ asset }: GlbViewportProps) {
       </div>
 
       {/* Viewport toggles */}
-      <div className="pointer-events-auto absolute top-3 right-3 flex items-center gap-1 rounded-lg border border-hairline bg-surface-1/90 p-1 backdrop-blur-md">
+      <div className="pointer-events-auto absolute top-3 right-3 flex items-center gap-1 rounded-lg border border-hairline bg-surface-1/95 p-1">
         {previewAvailable && (
           <>
             <button
@@ -624,7 +616,7 @@ export function GlbViewport({ asset }: GlbViewportProps) {
       )}
 
       {/* Bottom coordinate legend */}
-      <div className="pointer-events-none absolute bottom-3 left-3 rounded-md border border-hairline bg-surface-1/85 px-2.5 py-1 font-mono text-[10.5px] text-ink-subtle backdrop-blur-md">
+      <div className="pointer-events-none absolute bottom-3 left-3 rounded-md border border-hairline bg-surface-1/92 px-2.5 py-1 font-mono text-[10.5px] text-ink-subtle">
         Drag orbit · Scroll zoom · Right-drag pan · +Z front · Y=0 floor
       </div>
     </div>
