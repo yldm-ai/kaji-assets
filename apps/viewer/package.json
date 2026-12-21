@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vp dev",
     "build": "vp build",
+    "build:pages": "KAJI_STATIC_EXPORT=1 VITE_STATIC_CATALOG=true vp build",
     "preview": "vp preview",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },

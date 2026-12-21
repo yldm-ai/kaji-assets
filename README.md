@@ -33,6 +33,10 @@ Exact tested versions are recorded in `studio/sources.json`.
 
 ### Launch the Web GLB & Asset Browser
 
+Online viewer (auto-deployed from `main` via GitHub Pages): <https://kaji.yldm.ai/models/> (direct Pages origin: <https://yldm-ai.github.io/kaji-assets/>)
+
+Run locally:
+
 ```sh
 pnpm install
 pnpm dev
@@ -46,6 +50,7 @@ Opens at `http://127.0.0.1:4173`. Streams `.glb` and 2D artwork on demand direct
 pnpm check          # Format, lint, and type-check all workspace packages
 pnpm test           # Run unit tests (@kaji-assets/catalog)
 pnpm build          # Production build of apps/viewer
+pnpm build:pages    # Static GitHub Pages bundle (apps/viewer/dist-pages)
 pnpm sources:verify # Verify all 34 source files against studio/sources.json
 ```
 

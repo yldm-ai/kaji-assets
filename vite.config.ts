@@ -3,6 +3,7 @@ import { defineConfig } from "vite-plus";
 const ignore = [
   "**/node_modules/**",
   "**/dist/**",
+  "**/dist-pages/**",
   "build/**",
   "studio/**",
   "motion/**",
