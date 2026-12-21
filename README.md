@@ -2,7 +2,7 @@
 
 Source artwork, 3D meshes, reproducible Studio build scripts, and local asset browser for [Kaji](https://github.com/yldm-ai/kaji).
 
-Building and running Kaji does **not** require cloning this repository—the main repository ships prebuilt runtime models and illustrations under `apps/kaji/internal/ui/`. This repository is used to inspect source assets, verify source integrity, or rebuild and update Studio artwork.
+Kaji imports the versioned Go module `github.com/yldm-ai/kaji-assets/runtime`. Go downloads the prebuilt assets at build time and embeds them in the application. Running Kaji requires no asset checkout or network access for these files.
 
 ## Monorepo Layout
 
@@ -16,6 +16,7 @@ Building and running Kaji does **not** require cloning this repository—the mai
 | `studio/models/`           | Blender and Kiln build pipeline (`chibi.py`, `cast.py`, `cast_mesh.py`, `rig.py`, `rig/*.py`, `build.py`, `props_ai.py`, `props/*.cad.yaml`, `props/build_props.sh`, `props/build_*.py`, `blossom.png`, and `props/yldm-horizontal-reverse.svg`).      |
 | `studio/office.scene.yaml` | Studio office scene definition exported directly into runtime assets.                                                                                                                                                                                  |
 | `studio/sources.json`      | Manifest (`version: 1`) pinning tested tool versions and exact byte sizes + SHA-256 digests for all 34 source inputs (7 cast meshes, 14 props, 13 artwork/texture files).                                                                              |
+| `runtime/`                 | Go module with the finished scenes, models, layouts, wordmark and artwork used by Kaji.                                                                                                                                                                |
 | `studio/rebuild.py`        | Standalone input verifier and clean-room runtime asset builder.                                                                                                                                                                                        |
 
 ## Requirements
@@ -68,36 +69,17 @@ python3 studio/rebuild.py --output /tmp/kaji-studio-out
 
 The builder stages sources into a temporary directory, runs Blender and Kiln from scratch without reading previous outputs, and exports the final `.glb`, `.layout.json`, `office.scene.yaml`, illustrations, and brand SVG.
 
-### Sync into `yldm-ai/kaji`
+### Use local runtime changes in Kaji
 
-Run from the root of the main [`yldm-ai/kaji`](https://github.com/yldm-ai/kaji) repository:
-
-```sh
-# Verify pinned revision inputs only
-python3 assets/studio/rebuild.py --sources-only
-
-# Rebuild pinned revision and compare against apps/kaji/internal/ui/
-python3 assets/studio/rebuild.py
-
-# Rebuild and overwrite apps/kaji/internal/ui/ with updated outputs
-python3 assets/studio/rebuild.py --write
-```
-
-Set `KAJI_ASSETS` to a local clone containing the pinned commit to avoid fetching over the network:
-
-```sh
-KAJI_ASSETS=../kaji-assets python3 assets/studio/rebuild.py --write
-```
-
-Note that `assets/studio/rebuild.py` always checks out the exact `REVISION` commit in an isolated temporary directory—uncommitted changes in `KAJI_ASSETS` are never executed.
+From the Kaji workspace root, run `go work use ./kaji-assets/runtime` with this checkout at `./kaji-assets`. Keep the workspace override local. Run `go work edit -dropuse=./kaji-assets/runtime` to return to the pinned module.
 
 ## Updating Assets
 
-1. Add, replace, or remove files under `studio/cast/`, `studio/props/`, `studio/models/`, or `motion/art/`.
-2. Update `studio/sources.json` with the exact `bytes` and `sha256` values for every changed or added source file (unregistered `.glb` files fail verification).
-3. Run `make check && pnpm test && make rebuild` and inspect updated models in `make dev`.
-4. Commit and open a pull request on `yldm-ai/kaji-assets`.
-5. In `yldm-ai/kaji`, update `REVISION` in `assets/studio/rebuild.py` to the new commit SHA and run `KAJI_ASSETS=../kaji-assets python3 assets/studio/rebuild.py --write`.
+1. Edit the source assets and update `studio/sources.json` for changed source files.
+2. Run `python3 studio/rebuild.py --output runtime` to refresh the embedded files. Review removed outputs separately and run `cd runtime && GOWORK=off go test ./...`.
+3. From `apps/viewer`, run `node scripts/export-maps.mjs` with yq v4 installed to refresh map previews from the same runtime files.
+4. Run `pnpm check`, `pnpm test` and `pnpm build:pages`, then review and merge the changes.
+5. Tag the merged commit as `runtime/vX.Y.Z`. In Kaji, update the runtime requirement in `apps/kaji/go.mod` and the source revision in `assets/studio/rebuild.py` together.
 
 ## License
 

@@ -7,6 +7,7 @@ const ignore = [
   "build/**",
   "studio/**",
   "motion/**",
+  "runtime/**",
   "DESIGN.md",
 ];
 
