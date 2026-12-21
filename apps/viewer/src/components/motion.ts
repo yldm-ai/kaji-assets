@@ -1,5 +1,5 @@
-import { kenStride } from "./kenStride.ts";
-import { bindSource } from "./sourceRig.ts";
+import { sculptStride } from "./kenStride.ts";
+import { bindSource, runtimeStride } from "./sourceRig.ts";
 import {
   AnimationClip,
   AnimationMixer,
@@ -42,21 +42,28 @@ function gameClip(
 ) {
   const sample = (skirt && samples[key + "_skirt"]) || samples[key];
   const unit = source?.unit ?? 1;
-  const stride = source?.model === "ken" && (key === "walk" || key === "run");
+  const stride =
+    (source?.model === "ken" || source?.model === "ceo") && (key === "walk" || key === "run");
   const offsets = sample.tracks.height.map(
     (v) => v * unit - (stride ? 0.018 * source.reference : 0),
   );
-  const tracks = stride
-    ? kenStride(
+  const gait = stride
+    ? sculptStride(
         root,
         source.reference,
         key === "run",
         sample.duration,
         offsets.map((v) => v / source.reference),
       )
-    : [];
+    : undefined;
+  const tracks = gait?.tracks ?? [];
   for (const [name, values] of Object.entries(sample.tracks)) {
-    if (stride && (/^(leg|boot|shoe)[LR]$/.test(name) || name === "armL" || name === "head"))
+    if (
+      stride &&
+      (/^(leg|boot|shoe)[LR]$/.test(name) ||
+        (name === "armL" && source.model === "ken") ||
+        name === "head")
+    )
       continue;
     const height = name === "height";
     if (!height && !root.getObjectByName(name)) continue;
@@ -71,7 +78,7 @@ function gameClip(
         : new QuaternionKeyframeTrack(name + ".quaternion", times, values),
     );
   }
-  return new AnimationClip(key, sample.duration, tracks);
+  return { clip: new AnimationClip(key, sample.duration, tracks), distance: gait?.distance ?? 0 };
 }
 
 export function motionLibrary(
@@ -79,6 +86,7 @@ export function motionLibrary(
   root: Object3D,
   embedded: AnimationClip[],
   hash?: string,
+  runtime?: ReturnType<typeof runtimeStride>,
 ) {
   const source = bindSource(root, id, hash);
   const model =
@@ -89,17 +97,25 @@ export function motionLibrary(
       (name) => root.getObjectByName(name)?.type === "Bone",
     );
   const game = cast
-    ? actions.map((key) => ({
-        id: key,
-        game: key,
-        clip: gameClip(key, bank.skirts.includes(model) || source?.model === "ken", root, source),
-      }))
+    ? actions.map((key) => {
+        const movement = key === "walk" || key === "run" ? runtime : undefined;
+        return {
+          id: key,
+          game: key,
+          ...gameClip(
+            key,
+            bank.skirts.includes(model) || source?.model === "ken",
+            movement?.group ?? root,
+            movement?.motion ?? source,
+          ),
+        };
+      })
     : [];
   return [
     ...game,
     ...embedded.flatMap((clip, i) =>
       clip.duration > 0 && Number.isFinite(clip.duration) && clip.tracks.length
-        ? [{ id: "clip-" + i, game: undefined, clip }]
+        ? [{ id: "clip-" + i, game: undefined, clip, distance: 0 }]
         : [],
     ),
   ];
@@ -109,6 +125,8 @@ export class MotionPlayer {
   private readonly mixer: AnimationMixer;
   private readonly items: ReturnType<typeof motionLibrary>;
   readonly clips;
+  private readonly runtime: ReturnType<typeof runtimeStride>;
+  private cycles = 0;
   private index = 0;
   private time = 0;
   private speed = 1;
@@ -126,7 +144,8 @@ export class MotionPlayer {
     private redraw: () => void,
     hash?: string,
   ) {
-    this.items = motionLibrary(id, root, embedded, hash);
+    this.runtime = runtimeStride(root, id, hash);
+    this.items = motionLibrary(id, root, embedded, hash, this.runtime);
     this.clips = this.items.map(({ id, game, clip }) => ({
       id,
       game,
@@ -149,8 +168,20 @@ export class MotionPlayer {
       rest: !this.applied,
     };
   }
+  // Distance in camera-follow coordinates, including completed cycles so the ground never jumps at a loop boundary.
+  travel() {
+    const item = this.items[this.index];
+    return item?.distance && this.applied
+      ? (this.cycles + this.time / item.clip.duration) * item.distance
+      : undefined;
+  }
   private sample() {
-    const action = this.mixer.clipAction(this.items[this.index].clip);
+    const item = this.items[this.index];
+    this.runtime?.enable(item.distance > 0);
+    const action = this.mixer.clipAction(
+      item.clip,
+      item.distance ? this.runtime?.group : undefined,
+    );
     if (!this.applied) {
       action.play();
       action.paused = true;
@@ -176,6 +207,8 @@ export class MotionPlayer {
       throw new Error("Invalid animation speed");
     if (input.reset || this.index !== index) {
       this.mixer.stopAllAction();
+      this.runtime?.enable(false);
+      this.cycles = 0;
       this.applied = false;
       this.time = 0;
       this.index = index;
@@ -205,8 +238,10 @@ export class MotionPlayer {
     this.time += delta * this.speed;
     const { duration } = this.clips[this.index];
     if (this.time >= duration) {
-      if (this.loop) this.time %= duration;
-      else {
+      if (this.loop) {
+        this.cycles += Math.floor(this.time / duration);
+        this.time %= duration;
+      } else {
         this.playing = false;
         this.time = duration;
       }
@@ -221,6 +256,10 @@ export class MotionPlayer {
   dispose() {
     this.notify = undefined;
     this.mixer.stopAllAction();
+    if (this.runtime) {
+      this.mixer.uncacheRoot(this.runtime.group);
+      this.runtime.dispose();
+    }
     this.mixer.uncacheRoot(this.root);
   }
 }

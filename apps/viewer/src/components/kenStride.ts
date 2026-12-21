@@ -30,6 +30,27 @@ export const kenLegs = [
   },
 ];
 
+// Moon holds a tablet with both hands. Its shoes sit farther apart than the hips.
+export const ceoLegs = [-1, 1].map((sign) => ({
+  side: sign < 0 ? "L" : "R",
+  sign,
+  knee: new Vector3(sign < 0 ? -0.176 : 0.152, 0.39, 0.02),
+  ankle: new Vector3(sign < 0 ? -0.206 : 0.18, 0.128, -0.01),
+  up: new Vector3(0, 1, 0),
+  forward: new Vector3(-sign * 0.15, 0, 1),
+  sole: 0.128,
+}));
+
+// Sole contact heights in millimetres, measured on the levelled mesh from -0.2 to +0.5 radians at 0.05 intervals.
+const moon = [138, 136, 133, 131, 128, 137, 147, 156, 164, 172, 180, 188, 194, 201, 207];
+const coralLeft = [128, 127, 126, 124, 125, 128, 132, 137, 141, 146, 150, 155, 159, 163, 167];
+const coralRight = [128, 125, 123, 123, 123, 126, 131, 139, 147, 155, 163, 170, 178, 186, 193];
+function contactHeight(samples: number[], pitch: number) {
+  const sample = MathUtils.clamp((pitch + 0.2) / 0.05, 0, samples.length - 1);
+  const a = Math.min(Math.floor(sample), samples.length - 2);
+  return MathUtils.lerp(samples[a], samples[a + 1], sample - a) / 1000;
+}
+
 // Shift the trunk toward the loaded foot. The shoe targets subtract the same shift to keep their lateral contact fixed.
 function transfer(phase: number, running: boolean) {
   return -(running ? 0.027 : 0.052) * Math.sin(phase * Math.PI * 2);
@@ -79,6 +100,7 @@ function bodyTracks(root: Object3D, reference: number, times: number[], running:
         -0.035 * Math.sin(t - 0.54),
       ),
   );
+  if (!root.getObjectByName("satchel")) return tracks;
   turn(
     "satchel",
     (t) =>
@@ -105,7 +127,7 @@ const xAxis = new Vector3(1, 0, 0);
 const yAxis = new Vector3(0, 1, 0);
 
 // The sculpt starts mid-step with the left heel up and the feet turned inward. Solve the legs in the sagittal plane against a planted sole, then convert each result back to the posed bind frame.
-export function kenStride(
+export function sculptStride(
   root: Object3D,
   reference: number,
   running: boolean,
@@ -113,10 +135,12 @@ export function kenStride(
   heights: number[],
 ) {
   const stance = running ? 0.4 : 0.56;
-  const reach = running ? 0.21 : 0.168;
+  const reach = running ? 0.238 : 0.196;
+  const ken = !!root.getObjectByName("shoulderL");
   const times = Array.from({ length: 101 }, (_, i) => (duration * i) / 100);
   const tracks = bodyTracks(root, reference, times, running);
-  for (const { side, sign, knee, ankle, up, forward, sole } of kenLegs) {
+  for (const { side, sign, knee, ankle, up, forward, sole } of ken ? kenLegs : ceoLegs) {
+    const contact = ken ? (sign < 0 ? coralLeft : coralRight) : moon;
     const hip = root
       .getObjectByName("leg" + side)!
       .position.clone()
@@ -150,7 +174,16 @@ export function kenStride(
             (2 * MathUtils.smoothstep(swing, 0, 1) -
               1 -
               ((2 * (1 - stance)) / stance) * swing * (1 - swing) * (1 - 2 * swing));
-      const pitch = lift * ((running ? 0.65 : 0.34) * Math.sin(2 * Math.PI * swing) + 0.12);
+      // Rotate from heel strike through flat support to toe-off. The stance foot stays on the same point of the moving floor.
+      const support = phase / stance;
+      const heel = running ? -0.085 : -0.178;
+      const toeOff = running ? 0.4 : 0.31;
+      const pitch =
+        swing === 0
+          ? heel * (1 - MathUtils.smoothstep(support, 0, 0.22)) +
+            toeOff * MathUtils.smoothstep(support, 0.65, 1)
+          : MathUtils.lerp(toeOff, heel, MathUtils.smoothstep(swing, 0.22, 0.93)) +
+            0.082 * Math.sin(Math.PI * swing) ** 2;
       const sample = (i * (heights.length - 1)) / 100;
       const a = Math.floor(sample);
       const height = MathUtils.lerp(
@@ -158,11 +191,15 @@ export function kenStride(
         heights[Math.min(a + 1, heights.length - 1)],
         sample - a,
       );
-      // Raising the heel also lowers the toe relative to the ankle.
-      const clearance = lift * (running ? 0.145 : 0.095) + 0.156 * Math.max(0, Math.sin(pitch));
-      const target = new Vector3(sign * 0.098 - shift, sole - height + clearance, z - 0.048);
+      const clearance = lift * (running ? 0.149 : 0.096);
+      const roll = sole * Math.sin(pitch) + (pitch > 0 ? 0.15 : -0.06) * (1 - Math.cos(pitch));
+      const target = new Vector3(
+        sign * (ken ? 0.098 : 0.155) - shift,
+        contactHeight(contact, pitch) - height + clearance,
+        z + roll - (ken ? 0.048 : 0.01),
+      );
       const drop = hip.y - target.y;
-      const distance = Math.hypot(drop, z);
+      const distance = Math.hypot(drop, z + roll);
       const thigh = 0.293,
         calf = 0.254;
       const bend = Math.acos(
@@ -172,14 +209,14 @@ export function kenStride(
           1,
         ),
       );
-      const angle = Math.atan2(z, drop) + bend;
+      const angle = Math.atan2(z + roll, drop) + bend;
       const joint = new Vector3(
-        sign * 0.09 - shift * 0.75,
+        sign * (ken ? 0.09 : 0.14) - shift * 0.75,
         hip.y - thigh * Math.cos(angle),
-        thigh * Math.sin(angle) - 0.048,
+        thigh * Math.sin(angle) - (ken ? 0.048 : 0.01),
       );
       // The thigh channel also carries the skirt. Let the fabric follow part of the bend while the shin reaches the solved joint.
-      const legQ = new Quaternion().setFromAxisAngle(xAxis, -angle * 0.64);
+      const legQ = new Quaternion().setFromAxisAngle(xAxis, -angle * (ken ? 0.64 : 0.24));
       const calfQ = new Quaternion().setFromUnitVectors(
         shin,
         joint.clone().sub(target).normalize(),
@@ -206,5 +243,5 @@ export function kenStride(
       new VectorKeyframeTrack("shoe" + side + ".position", times, footPos),
     );
   }
-  return tracks;
+  return { tracks, distance: (2 * reach * reference) / stance };
 }

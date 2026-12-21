@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { SkinnedMesh, Vector3 } from "three";
 import profiles from "../../../../studio/preview-rigs.json";
@@ -111,6 +112,88 @@ it("offers no game actions for props or unrigged files", () => {
   expect(() => p.change({ playing: true })).toThrow();
 });
 
+async function loadModel(id: string, optimized: boolean) {
+  const data = readFileSync(new URL("../../../../" + id, import.meta.url));
+  const io = new WebIO().registerExtensions(ALL_EXTENSIONS);
+  const doc = await io.readBinary(data);
+  // Leave texture decoding to browser tests. Preserve the original mesh, transforms and morph tracks.
+  for (const texture of doc.getRoot().listTextures()) texture.dispose();
+  if (optimized) {
+    await Promise.all([MeshoptEncoder.ready, MeshoptDecoder.ready]);
+    io.registerDependencies({ "meshopt.encoder": MeshoptEncoder });
+    await doc.transform(meshopt({ encoder: MeshoptEncoder, level: "medium" }));
+  }
+  const bytes = await io.writeBinary(doc);
+  const { scene, animations } = await new GLTFLoader()
+    .setMeshoptDecoder(MeshoptDecoder)
+    .parseAsync(bytes.buffer as ArrayBuffer, "");
+  return { scene, animations, hash: createHash("sha256").update(data).digest("hex") };
+}
+it.each(
+  ["ken", "ken_staff", "ceo"].flatMap((name) =>
+    [false, true].map((optimized) => ({ name, optimized })),
+  ),
+)(
+  "uses a grounded preview only during locomotion on $name (optimized $optimized)",
+  async ({ name, optimized }) => {
+    const id = "runtime/studio/models/" + name + ".glb";
+    const { scene, animations, hash } = await loadModel(id, optimized);
+    const meshes: SkinnedMesh[] = [];
+    scene.traverse((child) => {
+      if (child instanceof SkinnedMesh) meshes.push(child);
+    });
+    const body = meshes[0],
+      rig = body.skeleton,
+      geometry = body.geometry;
+    const fallback = new MotionPlayer(id, scene, animations, () => {}, "changed");
+    expect(fallback.travel()).toBeUndefined();
+    fallback.change({ clip: "walk", time: 0.3 });
+    expect(body.skeleton).toBe(rig);
+    fallback.dispose();
+    const player = new MotionPlayer(id, scene, animations, () => {}, hash);
+    const v = new Vector3();
+    for (const clip of ["walk", "run"]) {
+      const duration = player.clips.find((c) => c.id === clip)!.duration;
+      for (let i = 0; i < 20; i++) {
+        player.change({ clip, time: (i * duration) / 20 });
+        scene.updateMatrixWorld(true);
+        expect(body.skeleton.getBoneByName("shoeL")).toBeDefined();
+        expect(meshes.every((m) => m.skeleton === body.skeleton)).toBe(true);
+        let low = Infinity;
+        for (let j = 0; j < geometry.attributes.position.count; j += 12) {
+          body.getVertexPosition(j, v).applyMatrix4(body.matrixWorld);
+          low = Math.min(low, v.y);
+        }
+        expect(low).toBeGreaterThan(-0.01);
+        if (clip === "walk") expect(low).toBeLessThan(0.02);
+      }
+      // During flat support the planted ankle should stay over the same grid cell.
+      const foot = body.skeleton.getBoneByName("shoeL")!;
+      const contact = (phase: number) => {
+        player.change({ clip, time: phase * duration });
+        scene.updateMatrixWorld(true);
+        return foot.getWorldPosition(v).z + player.travel()!;
+      };
+      expect(contact(0.15)).toBeCloseTo(contact(0.22), 3);
+      player.change({ clip, time: duration * 0.99, playing: true, loop: true });
+      const before = player.travel()!;
+      player.tick(0);
+      player.tick(duration * 20);
+      expect(player.travel()!).toBeCloseTo((before * 1.01) / 0.99, 4);
+      player.change({ clip: "jump", time: 0.34, playing: false });
+      expect(player.travel()).toBeUndefined();
+      expect(body.skeleton).toBe(rig);
+      expect(body.geometry).toBe(geometry);
+      expect(scene.position.y).toBeCloseTo(0.288, 2);
+    }
+    player.change({ clip: "walk", time: 0.1 });
+    player.dispose();
+    expect(body.skeleton).toBe(rig);
+    expect(body.geometry).toBe(geometry);
+  },
+  30000,
+);
+
 const ken = "studio/cast/07-Coral.glb";
 it.each([
   ...Object.keys(profiles).map((id) => ({ id, optimized: false })),
@@ -119,20 +202,7 @@ it.each([
   "plays full-body clips on $id without losing its morph animation (optimized $optimized)",
   async ({ id, optimized }) => {
     const profile = profiles[id as keyof typeof profiles];
-    const data = readFileSync(new URL("../../../../" + id, import.meta.url));
-    const io = new WebIO().registerExtensions(ALL_EXTENSIONS);
-    const doc = await io.readBinary(data);
-    // Leave texture decoding to browser tests. Preserve the original mesh, transforms and morph tracks.
-    for (const texture of doc.getRoot().listTextures()) texture.dispose();
-    if (optimized) {
-      await Promise.all([MeshoptEncoder.ready, MeshoptDecoder.ready]);
-      io.registerDependencies({ "meshopt.encoder": MeshoptEncoder });
-      await doc.transform(meshopt({ encoder: MeshoptEncoder, level: "medium" }));
-    }
-    const bytes = await io.writeBinary(doc);
-    const { scene, animations } = await new GLTFLoader()
-      .setMeshoptDecoder(MeshoptDecoder)
-      .parseAsync(bytes.buffer as ArrayBuffer, "");
+    const { scene, animations } = await loadModel(id, optimized);
     const original = scene.children[0];
     const unknown = new MotionPlayer(id, scene, animations, () => {}, "changed");
     expect(unknown.clips).toHaveLength(1);
