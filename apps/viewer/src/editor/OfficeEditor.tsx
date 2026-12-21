@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Armchair, Copy, Grid2x2, Lock, Orbit, Plus, RotateCcw, Trash2 } from "lucide-react";
 import { useMessages } from "../i18n.ts";
+import { tool, useWebTools, choice, transformFields, transformPatch } from "../webmcp.ts";
 import { displayName } from "../library.ts";
 import { createMapRenderer } from "../maps/mapRenderer.ts";
 import { levels, type Level, type MapRoute } from "../maps/mapScene.ts";
@@ -34,7 +35,9 @@ export function OfficeEditor({ map, onClose }: { map: MapRoute; onClose: () => v
   const [level, setLevel] = useState<Floor>(map.level === "skyport" ? "office" : map.level);
   const [room, setRoom] = useState(map.room || "floor");
   const [id, select] = useState(() => firstIn(current, room)?.id ?? "");
-  const [view, setView] = useState<"plan" | "overview">("plan");
+  const [view, setView] = useState<"plan" | "overview">(
+    map.view === "overview" ? "overview" : "plan",
+  );
   const [model, choose] = useState("prop_plant");
   const [snap, setSnap] = useState(true);
   const [attempt, retry] = useState(0);
@@ -118,27 +121,99 @@ export function OfficeEditor({ map, onClose }: { map: MapRoute; onClose: () => v
     select(firstIn(current, next)?.id ?? "");
   }
   const activeRoom = selected?.room ?? room;
-  function add(copy?: Furniture) {
+  function add(
+    copy?: Furniture,
+    target = copy?.room ?? activeRoom,
+    asset = model,
+    patch: Partial<ReturnType<typeof transformPatch>> = {},
+  ) {
     if (current.length >= 1000) return;
-    const target = copy?.room ?? activeRoom;
     let index = 0;
     while (current.some((item) => item.id === "prop_" + target + "_" + index)) index++;
     const item = {
       ...(copy
         ? { ...copy, x: copy.x + 0.4, z: copy.z + 0.4 }
-        : { x: 0, y: 0, z: 0, yaw: 0, scale: 1, model }),
+        : { x: 0, y: 0, z: 0, yaw: 0, scale: 1, model: asset }),
+      ...patch,
       room: target,
       id: "prop_" + target + "_" + index,
     };
     change([...current, item]);
     select(item.id);
+    return item;
   }
-  function remove() {
-    if (!selected || locked) return;
-    const list = current.filter((p) => p !== selected);
+  function remove(item = selected) {
+    if (!item || isLocked(item)) return;
+    const list = current.filter((p) => p !== item);
     change(list);
-    select(firstIn(list, activeRoom)?.id ?? "");
+    select(firstIn(list, item.room)?.id ?? "");
   }
+  useWebTools([
+    tool(
+      "furniture",
+      "List furniture in one room of the shared office draft. Omit room for the active room. Positions are room-local meters, yaw in radians. Locked objects are game-controlled.",
+      { room: choice(roomIds) },
+      [],
+      ({ room = activeRoom }) => ({
+        level,
+        view,
+        status,
+        room,
+        rooms: roomIds,
+        models: propModels,
+        selected: selected?.id,
+        items: current.filter((p) => p.room === room).map((p) => ({ ...p, locked: isLocked(p) })),
+      }),
+      true,
+    ),
+    tool(
+      "add_furniture",
+      "Place an available model in a room, using local coordinates in meters. IDs and models come from kaji_furniture. All office levels share the draft.",
+      {
+        room: choice(roomIds),
+        model: choice(propModels),
+        ...transformFields,
+      },
+      ["room", "model"],
+      ({ room, model, ...args }) => {
+        if (!room || !model || current.length >= 1000)
+          throw new Error("Room and model required, with at most 1000 items");
+        openRoom(room);
+        choose(model);
+        return add(undefined, room, model, transformPatch(args));
+      },
+    ),
+    tool(
+      "edit_furniture",
+      "Select, move, rotate, scale, duplicate or delete a furnishing by exact ID from kaji_furniture. Only update takes transform fields. Locked placements can only be selected.",
+      {
+        id: { type: "string" },
+        action: choice(["select", "update", "duplicate", "delete"]),
+        ...transformFields,
+      },
+      ["id", "action"],
+      ({ id, action, ...args }) => {
+        const item = current.find((p) => p.id === id);
+        if (!item || !action) throw new Error("Unknown furniture");
+        if (action !== "select" && isLocked(item)) throw new Error("Game-controlled placement");
+        if ((action === "update") !== !!Object.keys(args).length)
+          throw new Error("Provide transform fields only for update");
+        if (action === "duplicate" && current.length >= 1000)
+          throw new Error("Furniture limit reached");
+        openRoom(item.room);
+        if (action === "delete") {
+          remove(item);
+          return { deleted: id };
+        }
+        if (action === "duplicate") return add(item);
+        select(item.id);
+        if (action === "select") return item;
+        const next = { ...item, ...transformPatch(args) };
+        change(current.map((p) => (p === item ? next : p)));
+        return next;
+      },
+    ),
+  ]);
   const roomLabel = (key: string) =>
     key === "floor" ? m.common : (t.map[key as keyof typeof t.map] ?? key);
   return (
@@ -271,7 +346,7 @@ export function OfficeEditor({ map, onClose }: { map: MapRoute; onClose: () => v
                   <button
                     className="icon delete-item"
                     title={m.remove}
-                    onClick={remove}
+                    onClick={() => remove()}
                     disabled={locked}
                   >
                     <Trash2 />
