@@ -142,6 +142,11 @@ export function readView(hash: string) {
   return { asset: params.get("asset"), compare: params.get("compare") };
 }
 
+export function openingView(hash: string) {
+  const view = readView(hash);
+  return { ...view, asset: view.asset ?? "runtime/studio/models/ceo.glb" };
+}
+
 export function viewHash(id: string, other?: string) {
   const params = new URLSearchParams({ asset: id });
   if (other && other !== id) params.set("compare", other);

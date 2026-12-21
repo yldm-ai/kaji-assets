@@ -103,6 +103,9 @@ export class MotionPlayer {
       name: clip.name || id,
       duration: clip.duration,
     }));
+    // Open game rigs on a full stride while preserving the first embedded clip on other models.
+    const walk = this.items.findIndex((item) => item.game === "walk");
+    if (walk >= 0) this.index = walk;
     this.mixer = new AnimationMixer(root);
   }
   state() {

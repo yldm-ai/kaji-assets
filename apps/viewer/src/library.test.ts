@@ -10,6 +10,7 @@ import {
   sortAssets,
   comparisonFor,
   readView,
+  openingView,
   viewHash,
 } from "./library.ts";
 
@@ -28,6 +29,12 @@ const assets = (
 ).map((asset) => ({ ...asset, bytes: 1, modifiedAt: "" }) as const);
 
 describe("asset library", () => {
+  it("opens an animated runtime actor by default and respects source and comparison links", () => {
+    expect(openingView("").asset).toBe("runtime/studio/models/ceo.glb");
+    const source = "studio/cast/06-Moon.glb";
+    expect(openingView(viewHash(source))).toEqual({ asset: source, compare: null });
+    expect(openingView(viewHash(source, "other"))).toEqual({ asset: source, compare: "other" });
+  });
   it("ignores invalid library preferences and preserves favorite paths", () => {
     expect(readPreferences("bad json")).toEqual(readPreferences(null));
     expect(

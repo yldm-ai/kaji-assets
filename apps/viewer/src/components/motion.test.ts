@@ -18,6 +18,24 @@ async function actor(name: string) {
   return { root, player: new MotionPlayer(id, root, [], () => {}) };
 }
 
+it("moves both legs on successive playback frames without a manual seek", async () => {
+  const { root, player } = await actor("ceo");
+  const left = root.getObjectByName("legL")!;
+  const right = root.getObjectByName("legR")!;
+  const playback = player.change({ playing: true });
+  expect(playback.clip).toBe("walk");
+  player.tick(1000);
+  const first = [left.quaternion.clone(), right.quaternion.clone()];
+  for (let i = 1; i <= 15; i++) player.tick(1000 + (i * 1000) / 30);
+  expect(left.quaternion.angleTo(first[0])).toBeGreaterThan(0.3);
+  expect(right.quaternion.angleTo(first[1])).toBeGreaterThan(0.3);
+  player.change({ playing: false });
+  const paused = left.quaternion.clone();
+  expect(player.tick(1800)).toBe(false);
+  expect(left.quaternion.equals(paused)).toBe(true);
+  player.dispose();
+});
+
 it("binds the game samples to the shipped rig, including vertical motion and skirt posture", async () => {
   const { root, player } = await actor("mira");
   expect(player.clips.map((c) => c.id)).toEqual([

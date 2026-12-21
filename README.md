@@ -49,7 +49,7 @@ Opens at `http://127.0.0.1:4173`. Switch between Sources and Runtime to inspect 
 
 ### Character playback
 
-Use the playback bar to select a clip, pause, scrub, change speed, toggle looping or return to the rest pose. Source characters play their embedded Idle clip. Choose Game actions to switch to the matching rigged runtime character and preview idle, walk, run, jump, sit down, seated, stand up, typing, wave, present and drink. Movement stays in place. Imported GLBs use their embedded clips. Comparisons have independent players. Playback leaves the original file and editor drafts untouched.
+The viewer opens on the runtime CEO walking in place. Runtime actors start with Walk unless reduced motion is enabled. Choose Idle for the standing pose. Use the playback bar to select a clip, pause, scrub, change speed, toggle looping or return to the rest pose. Source characters play their embedded Idle clip. Choose Game actions to switch to the matching rigged runtime character and preview idle, walk, run, jump, sit down, seated, stand up, typing, wave, present and drink. Movement stays in place. Imported GLBs use their embedded clips. Comparisons have independent players. Playback leaves the original file and editor drafts untouched.
 
 Call `kaji_animation` with an open preview's asset ID to list clips. Pass a returned `clip` ID with `playing: true` to play it. Set `time` in seconds, `loop`, `speed` (0.25–2) or `reset: true` to restore the rest pose.
 

@@ -40,7 +40,7 @@ import {
   type CategoryFilter,
   comparisonFor,
   filterAssets,
-  readView,
+  openingView,
   readPreferences,
   selectionIndex,
   sortAssets,
@@ -330,13 +330,12 @@ export function App() {
       // Keep preferences in memory when storage is disabled or full.
     }
   }, [preferences]);
-  const [runtime, setRuntime] = useState(
-    () => readView(window.location.hash).asset?.startsWith("runtime/") ?? false,
-  );
+  const [initialView] = useState(() => openingView(window.location.hash));
+  const [runtime, setRuntime] = useState(initialView.asset.startsWith("runtime/"));
   const [category, setCategory] = useState<CategoryFilter>("all");
   const [query, setQuery] = useState("");
-  const [selectedId, setSelectedId] = useState(() => readView(window.location.hash).asset);
-  const [referenceId, setReferenceId] = useState(() => readView(window.location.hash).compare);
+  const [selectedId, setSelectedId] = useState<string | null>(initialView.asset);
+  const [referenceId, setReferenceId] = useState(initialView.compare);
   const [missing, setMissing] = useState(false);
   const [width, setWidth] = useState(window.innerWidth);
   const [panels, setPanels] = useState({ library: true, details: true });
@@ -380,11 +379,11 @@ export function App() {
       dialog.current?.close();
       setDrawer(null);
       if (nextMap) return;
-      const view = readView(window.location.hash);
+      const view = openingView(window.location.hash);
       setCategory("all");
       setFavoritesOnly(false);
       setQuery("");
-      setRuntime(view.asset?.startsWith("runtime/") ?? false);
+      setRuntime(view.asset.startsWith("runtime/"));
       setSelectedId(view.asset);
       setReferenceId(view.compare);
       setMissing(false);
