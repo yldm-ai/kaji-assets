@@ -1,0 +1,224 @@
+.map-explorer {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+}
+.map-browser {
+  width: var(--library);
+  border-right: 1px solid var(--line);
+  padding: 0 16px 18px;
+  overflow: auto;
+}
+.map-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 22px 6px 12px;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 600;
+}
+.map-label span {
+  font: 12px var(--font-mono);
+  color: var(--dim);
+}
+.map-explorer button,
+.map-mobile select {
+  border-radius: 8px;
+  height: 38px;
+  padding: 0 11px;
+  color: var(--muted);
+}
+.map-explorer button:hover {
+  background: var(--edge);
+}
+.map-explorer button[aria-pressed="true"] {
+  background: #828fff21;
+  color: #bcc3ff;
+}
+.map-browser > button {
+  display: flex;
+  justify-content: flex-start;
+  width: 100%;
+  height: 46px;
+  gap: 12px;
+  font-weight: 500;
+}
+.map-browser > button > svg {
+  margin-left: auto;
+}
+.floor-number {
+  display: grid;
+  place-items: center;
+  background: var(--raised);
+  border: 1px solid var(--edge);
+  width: 32px;
+  height: 26px;
+  border-radius: 6px;
+  font: 12px var(--font-mono);
+}
+[aria-pressed="true"] .floor-number {
+  background: var(--color-primary);
+  color: white;
+  border-color: transparent;
+}
+.room-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+}
+.room-grid button,
+.map-mobile select {
+  background: var(--raised);
+  border: 1px solid var(--line);
+}
+.room-grid button[aria-pressed="true"] {
+  border-color: #828fff66;
+}
+.room-grid button:has(svg) {
+  grid-column: span 2;
+}
+.map-mobile {
+  display: none;
+}
+.map-stage {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  background: radial-gradient(ellipse at 50% 46%, #343740, #1a1c21);
+}
+.map-stage canvas {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}
+.map-bar {
+  position: absolute;
+  inset: 18px 18px auto;
+  display: flex;
+  justify-content: space-between;
+  pointer-events: none;
+}
+.map-toolbar,
+.map-status,
+.map-pad button {
+  background: #0f1011f5;
+  border: 1px solid var(--edge);
+  border-radius: 11px;
+  box-shadow: 0 3px 12px #0002;
+  display: flex;
+  gap: 3px;
+  padding: 5px;
+  pointer-events: auto;
+}
+.map-toolbar button[aria-pressed="true"] {
+  background: #343547;
+  color: #d5d9ff;
+}
+.map-toolbar button[aria-pressed="false"] {
+  color: var(--dim);
+}
+.map-guide {
+  position: absolute;
+  bottom: 18px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 12px;
+  white-space: nowrap;
+  color: var(--muted);
+  background: #0f1011cf;
+  border-radius: 8px;
+  padding: 6px 12px;
+  pointer-events: none;
+}
+.map-guide span + span {
+  display: none;
+}
+.map-status {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  align-items: center;
+  white-space: nowrap;
+  gap: 10px;
+  padding: 12px 16px;
+}
+.map-status button {
+  background: var(--raised);
+}
+.map-pad {
+  position: absolute;
+  bottom: 60px;
+  left: 22px;
+  display: grid;
+  grid-template-columns: repeat(3, 44px);
+  gap: 4px;
+}
+.map-pad button {
+  touch-action: none;
+  user-select: none;
+  height: 44px;
+}
+.map-pad button:first-child {
+  grid-column: 2;
+}
+.map-pad button:nth-child(2) {
+  grid-column: 1;
+}
+@media (max-width: 960px) {
+  .map-bar {
+    inset: 10px 10px auto;
+  }
+  .map-toolbar button span {
+    display: none;
+  }
+  .map-toolbar button {
+    padding: 0 9px;
+  }
+}
+@media (max-width: 799px) {
+  .map-browser {
+    display: none;
+  }
+  .map-explorer {
+    flex-direction: column;
+  }
+  .map-mobile {
+    display: flex;
+    gap: 8px;
+    padding: 8px 10px;
+  }
+  .map-mobile select {
+    flex: 1;
+    min-width: 0;
+  }
+  .map-toolbar {
+    gap: 0;
+    padding: 3px;
+  }
+  .map-toolbar button {
+    min-width: 37px;
+    height: 40px;
+    gap: 4px;
+    padding: 0 7px;
+  }
+  .map-toolbar:first-child button {
+    flex-direction: column;
+    font-size: 11px;
+    gap: 1px;
+  }
+  .map-pad {
+    left: 12px;
+  }
+}
+@media (pointer: coarse), (max-width: 799px) {
+  .map-guide span:first-child {
+    display: none;
+  }
+  .map-guide span + span {
+    display: inline;
+  }
+}

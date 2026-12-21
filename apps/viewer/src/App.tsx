@@ -10,6 +10,7 @@ import {
   ChevronRight,
   Download,
   Languages,
+  Map as MapIcon,
   Mouse,
   PanelLeft,
   PanelRight,
@@ -40,6 +41,9 @@ import { ArtViewport } from "./components/ArtViewport.tsx";
 import type { CameraLink } from "./components/GlbViewport.tsx";
 import { Inspector } from "./components/Inspector.tsx";
 import { Sidebar } from "./components/Sidebar.tsx";
+import { mapHash, readMap } from "./maps/mapScene.ts";
+
+const MapExplorer = lazy(() => import("./maps/MapExplorer.tsx"));
 
 const GlbViewport = lazy(() =>
   import("./components/GlbViewport.tsx").then((mod) => ({ default: mod.GlbViewport })),
@@ -92,6 +96,7 @@ const breakpoints = { library: 800, details: 1120 };
 export function App() {
   const { language, changeLanguage } = useLanguage();
   const t = messages[language];
+  const [map, setMap] = useState(() => readMap(window.location.hash));
   const [catalog, setCatalog] = useState<CatalogSnapshot | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -126,6 +131,10 @@ export function App() {
     void loadCatalog(controller.signal);
     const resize = () => setWidth(window.innerWidth);
     const openLink = () => {
+      const nextMap = readMap(window.location.hash);
+      setMap(nextMap);
+      setDrawer(null);
+      if (nextMap) return;
       const view = readView(window.location.hash);
       setCategory("all");
       setQuery("");
@@ -160,9 +169,11 @@ export function App() {
     () => (bothModels && linked ? { listeners: new Set() } : undefined),
     [bothModels, linked],
   );
-  const hash = activeId ? viewHash(activeId, other?.id) : "";
+  const hash = map ? mapHash(map) : activeId ? viewHash(activeId, other?.id) : "";
   useEffect(() => {
-    if (!catalog) return;
+    if (hash && window.location.hash !== hash)
+      window.history.replaceState(window.history.state, "", hash);
+    if (map || !catalog) return;
     if (
       (selectedId && !catalog.assets.some((item) => item.id === selectedId)) ||
       (referenceId && !reference)
@@ -171,9 +182,7 @@ export function App() {
     }
     if (activeId && activeId !== selectedId) setSelectedId(activeId);
     if (activeId && referenceId && other?.id !== referenceId) setReferenceId(other?.id ?? null);
-    if (hash && window.location.hash !== hash)
-      window.history.replaceState(window.history.state, "", hash);
-  }, [activeId, catalog, hash, selectedId, referenceId, reference, other]);
+  }, [map, activeId, catalog, hash, selectedId, referenceId, reference, other]);
   const filename = selected?.relativePath.split("/").pop();
   const step = useCallback(
     (delta: number) => {
@@ -196,6 +205,7 @@ export function App() {
   }, [drawer, width]);
 
   useEffect(() => {
+    if (map) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.altKey || event.ctrlKey || event.metaKey || event.isComposing) return;
       if (
@@ -223,7 +233,7 @@ export function App() {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [step, drawer, width]);
+  }, [map, step, drawer, width]);
 
   const resetFilters = () => {
     setCategory("all");
@@ -261,24 +271,49 @@ export function App() {
           <div className="brand">
             <Boxes className="mark" size={26} />
             <span>Kaji Assets</span>
-            <button
-              className="icon"
-              title={t.assetLibrary}
-              aria-expanded={visible("library") || drawer === "library"}
-              onClick={() => toggle("library")}
-            >
-              <PanelLeft />
-            </button>
-          </div>
-          <div className="breadcrumb">
-            {selected && (
-              <>
-                <span className="capitalize">{t[selected.category]}</span>
-                <ChevronRight />
-                <strong className="truncate">{filename}</strong>
-              </>
+            {!map && (
+              <button
+                className="icon"
+                title={t.assetLibrary}
+                aria-expanded={visible("library") || drawer === "library"}
+                onClick={() => toggle("library")}
+              >
+                <PanelLeft />
+              </button>
             )}
           </div>
+          <div className="breadcrumb">
+            {map ? (
+              <>
+                <span>{t.map.maps}</span>
+                <ChevronRight />
+                <strong className="truncate">{t.map[map.level]}</strong>
+              </>
+            ) : (
+              selected && (
+                <>
+                  <span className="capitalize">{t[selected.category]}</span>
+                  <ChevronRight />
+                  <strong className="truncate">{filename}</strong>
+                </>
+              )
+            )}
+          </div>
+          <button
+            className="map-switch"
+            onClick={() => {
+              const next = map ? null : readMap("#map=office");
+              window.history.pushState(
+                null,
+                "",
+                next ? mapHash(next) : activeId ? viewHash(activeId, other?.id) : "#",
+              );
+              setMap(next);
+            }}
+          >
+            {map ? <Boxes /> : <MapIcon />}
+            {map ? t.map.assets : t.map.maps}
+          </button>
           <label className="language" title={t.language}>
             <Languages />
             <span>{languages[language]}</span>
@@ -294,175 +329,187 @@ export function App() {
               ))}
             </select>
           </label>
-          {selected && (
-            <a
-              className="download"
-              title={t.original}
-              download={filename}
-              href={assetUrl(selected)}
-            >
-              <Download />
-              <span>{t.download}</span>
-            </a>
+          {map ? (
+            <ShareLink key={hash} hash={hash} />
+          ) : (
+            <>
+              {selected && (
+                <a
+                  className="download"
+                  title={t.original}
+                  download={filename}
+                  href={assetUrl(selected)}
+                >
+                  <Download />
+                  <span>{t.download}</span>
+                </a>
+              )}
+              <button
+                className="icon"
+                title={t.details}
+                aria-expanded={visible("details") || drawer === "details"}
+                onClick={() => toggle("details")}
+              >
+                <PanelRight />
+              </button>
+            </>
           )}
-          <button
-            className="icon"
-            title={t.details}
-            aria-expanded={visible("details") || drawer === "details"}
-            onClick={() => toggle("details")}
-          >
-            <PanelRight />
-          </button>
         </header>
 
-        <div className="workarea">
-          {visible("library") && library}
-          <main>
-            {missing && (
-              <div className="missing" role="alert">
-                {t.linkUnavailable}
-                <button className="icon" title={t.dismiss} onClick={() => setMissing(false)}>
-                  <X />
-                </button>
-              </div>
-            )}
-            <div className={other ? "stage comparing" : "stage"}>
-              {error !== null ? (
-                <div className="empty" role="alert">
-                  {t.loadFailed}
-                  {error && <small>{error}</small>}
-                  <button onClick={() => void loadCatalog()}>{t.retry}</button>
+        {map ? (
+          <Suspense fallback={<div role="status">{t.initializing}</div>}>
+            <MapExplorer route={map} navigate={setMap} />
+          </Suspense>
+        ) : (
+          <div className="workarea">
+            {visible("library") && library}
+            <main>
+              {missing && (
+                <div className="missing" role="alert">
+                  {t.linkUnavailable}
+                  <button className="icon" title={t.dismiss} onClick={() => setMissing(false)}>
+                    <X />
+                  </button>
                 </div>
-              ) : !selected ? (
-                <div className="empty" role="status">
-                  {loading ? (
-                    t.loading
-                  ) : (
-                    <>
-                      <SearchX size={28} />
-                      {catalog?.assets.length ? t.noMatch : t.empty}
-                      {category !== "all" || query ? (
-                        <button onClick={resetFilters}>{t.clear}</button>
-                      ) : (
-                        <button onClick={() => void loadCatalog()}>{t.rescan}</button>
-                      )}
-                    </>
-                  )}
-                </div>
-              ) : (
-                <>
-                  <section className="pane">
-                    {other && (
-                      <div className="pane-bar">
-                        <b>A</b>
-                        <span className="truncate" title={selected.relativePath}>
-                          {filename}
-                        </span>
-                        {bothModels && (
-                          <button
-                            className="icon link-camera"
-                            title={linked ? t.unlink : t.link}
-                            aria-pressed={linked}
-                            onClick={() => setLinked(!linked)}
-                          >
-                            {linked ? <Link2 /> : <Unlink2 />}
-                          </button>
-                        )}
-                        <button
-                          className="icon"
-                          title={t.swap}
-                          onClick={() => {
-                            if (!filtered.includes(other)) resetFilters();
-                            setSelectedId(other.id);
-                            setReferenceId(selected.id);
-                          }}
-                        >
-                          <ArrowLeftRight />
-                        </button>
-                      </div>
-                    )}
-                    <Preview asset={selected} link={link} />
-                  </section>
-                  {other && (
-                    <section className="pane">
-                      <div className="pane-bar">
-                        <b>B</b>
-                        <select
-                          aria-label={t.reference}
-                          title={other.relativePath}
-                          value={other.id}
-                          onChange={(e) => setReferenceId(e.target.value)}
-                        >
-                          {catalog?.assets
-                            .filter((item) => item.id !== selected.id)
-                            .map((item) => (
-                              <option key={item.id} value={item.id}>
-                                {t[item.category]} · {item.relativePath.split("/").pop()}
-                              </option>
-                            ))}
-                        </select>
-                        <button
-                          className="icon"
-                          title={t.stopCompare}
-                          onClick={() => setReferenceId(null)}
-                        >
-                          <X />
-                        </button>
-                      </div>
-                      <Preview asset={other} link={link} />
-                    </section>
-                  )}
-                </>
               )}
-            </div>
-            {selected && (
-              <footer className="navigation">
-                <button
-                  className="compare"
-                  title={t.compare}
-                  aria-pressed={!!other}
-                  disabled={!catalog || catalog.assets.length < 2}
-                  onClick={() =>
-                    setReferenceId(
-                      other ? null : (comparisonFor(selected, catalog?.assets ?? [])?.id ?? null),
-                    )
-                  }
-                >
-                  <Columns2 />
-                  {t.compare}
-                </button>
-                <ShareLink key={hash} hash={hash} />
-                <span className="gestures">
-                  <Mouse />
-                  {selected.kind === "glb" ? t.orbit : t.pan}
-                </span>
-                <span className="touch-hint">
-                  {selected.kind === "glb" ? t.touchOrbit : t.touchPan}
-                </span>
-                <button
-                  className="icon"
-                  title={t.previous}
-                  disabled={filtered.length < 2}
-                  onClick={() => step(-1)}
-                >
-                  <ChevronLeft />
-                </button>
-                <span className="position" aria-live="polite">
-                  {index + 1} <span>/</span> {filtered.length}
-                </span>
-                <button
-                  className="icon"
-                  title={t.next}
-                  disabled={filtered.length < 2}
-                  onClick={() => step(1)}
-                >
-                  <ChevronRight />
-                </button>
-              </footer>
-            )}
-          </main>
-          {visible("details") && details}
-        </div>
+              <div className={other ? "stage comparing" : "stage"}>
+                {error !== null ? (
+                  <div className="empty" role="alert">
+                    {t.loadFailed}
+                    {error && <small>{error}</small>}
+                    <button onClick={() => void loadCatalog()}>{t.retry}</button>
+                  </div>
+                ) : !selected ? (
+                  <div className="empty" role="status">
+                    {loading ? (
+                      t.loading
+                    ) : (
+                      <>
+                        <SearchX size={28} />
+                        {catalog?.assets.length ? t.noMatch : t.empty}
+                        {category !== "all" || query ? (
+                          <button onClick={resetFilters}>{t.clear}</button>
+                        ) : (
+                          <button onClick={() => void loadCatalog()}>{t.rescan}</button>
+                        )}
+                      </>
+                    )}
+                  </div>
+                ) : (
+                  <>
+                    <section className="pane">
+                      {other && (
+                        <div className="pane-bar">
+                          <b>A</b>
+                          <span className="truncate" title={selected.relativePath}>
+                            {filename}
+                          </span>
+                          {bothModels && (
+                            <button
+                              className="icon link-camera"
+                              title={linked ? t.unlink : t.link}
+                              aria-pressed={linked}
+                              onClick={() => setLinked(!linked)}
+                            >
+                              {linked ? <Link2 /> : <Unlink2 />}
+                            </button>
+                          )}
+                          <button
+                            className="icon"
+                            title={t.swap}
+                            onClick={() => {
+                              if (!filtered.includes(other)) resetFilters();
+                              setSelectedId(other.id);
+                              setReferenceId(selected.id);
+                            }}
+                          >
+                            <ArrowLeftRight />
+                          </button>
+                        </div>
+                      )}
+                      <Preview asset={selected} link={link} />
+                    </section>
+                    {other && (
+                      <section className="pane">
+                        <div className="pane-bar">
+                          <b>B</b>
+                          <select
+                            aria-label={t.reference}
+                            title={other.relativePath}
+                            value={other.id}
+                            onChange={(e) => setReferenceId(e.target.value)}
+                          >
+                            {catalog?.assets
+                              .filter((item) => item.id !== selected.id)
+                              .map((item) => (
+                                <option key={item.id} value={item.id}>
+                                  {t[item.category]} · {item.relativePath.split("/").pop()}
+                                </option>
+                              ))}
+                          </select>
+                          <button
+                            className="icon"
+                            title={t.stopCompare}
+                            onClick={() => setReferenceId(null)}
+                          >
+                            <X />
+                          </button>
+                        </div>
+                        <Preview asset={other} link={link} />
+                      </section>
+                    )}
+                  </>
+                )}
+              </div>
+              {selected && (
+                <footer className="navigation">
+                  <button
+                    className="compare"
+                    title={t.compare}
+                    aria-pressed={!!other}
+                    disabled={!catalog || catalog.assets.length < 2}
+                    onClick={() =>
+                      setReferenceId(
+                        other ? null : (comparisonFor(selected, catalog?.assets ?? [])?.id ?? null),
+                      )
+                    }
+                  >
+                    <Columns2 />
+                    {t.compare}
+                  </button>
+                  <ShareLink key={hash} hash={hash} />
+                  <span className="gestures">
+                    <Mouse />
+                    {selected.kind === "glb" ? t.orbit : t.pan}
+                  </span>
+                  <span className="touch-hint">
+                    {selected.kind === "glb" ? t.touchOrbit : t.touchPan}
+                  </span>
+                  <button
+                    className="icon"
+                    title={t.previous}
+                    disabled={filtered.length < 2}
+                    onClick={() => step(-1)}
+                  >
+                    <ChevronLeft />
+                  </button>
+                  <span className="position" aria-live="polite">
+                    {index + 1} <span>/</span> {filtered.length}
+                  </span>
+                  <button
+                    className="icon"
+                    title={t.next}
+                    disabled={filtered.length < 2}
+                    onClick={() => step(1)}
+                  >
+                    <ChevronRight />
+                  </button>
+                </footer>
+              )}
+            </main>
+            {visible("details") && details}
+          </div>
+        )}
 
         <dialog
           ref={dialog}
