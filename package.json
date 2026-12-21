@@ -1,0 +1,24 @@
+{
+  "name": "kaji-assets",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "pnpm --filter @kaji-assets/viewer dev",
+    "build": "vp run -r build",
+    "preview": "pnpm --filter @kaji-assets/viewer preview",
+    "check": "vp check && pnpm -r typecheck",
+    "test": "vp test run",
+    "sources:verify": "python3 studio/rebuild.py --sources-only",
+    "assets:rebuild": "python3 studio/rebuild.py"
+  },
+  "devDependencies": {
+    "typescript": "catalog:",
+    "vite": "npm:@voidzero-dev/vite-plus-core@1.5.1",
+    "vite-plus": "catalog:"
+  },
+  "engines": {
+    "node": "^24.11.0 || >=26.0.0"
+  },
+  "packageManager": "pnpm@12.3.4"
+}

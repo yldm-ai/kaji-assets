@@ -1,23 +1,26 @@
 # Kaji Assets
 
-Private source artwork, 3D meshes, and reproducible Studio build scripts for [Kaji](https://github.com/yldm-ai/kaji).
+Private source artwork, 3D meshes, reproducible Studio build scripts, and local asset browser for [Kaji](https://github.com/yldm-ai/kaji).
 
-Building and running Kaji does **not** require access to this repository—the main repository ships prebuilt runtime models and illustrations under `apps/kaji/internal/ui/`. Access to `yldm-ai/kaji-assets` is only needed to verify source integrity or rebuild and update Studio artwork.
+Building and running Kaji does **not** require access to this repository—the main repository ships prebuilt runtime models and illustrations under `apps/kaji/internal/ui/`. Access to `yldm-ai/kaji-assets` is only needed to inspect source assets, verify source integrity, or rebuild and update Studio artwork.
 
-## Repository Layout
+## Monorepo Layout
 
-| Path | Contents |
-| --- | --- |
-| `motion/art/` | 11 portrait and gallery illustrations (`ceo`, `ken`, `luna`, `maker`, `mira`, `pilot`, `scout`, three guide portraits, and `harbor.jpg`), copied directly into Kaji's runtime UI. |
-| `studio/cast/` | 7 high-resolution character source meshes (`01-Tide.glb` – `07-Coral.glb`) mapped to `mira`, `scout`, `luna`, `maker`, `pilot`, `ceo`, and `ken`. |
-| `studio/props/` | 14 PBR AI-generated prop meshes (`*-ai.glb`) for Studio rooms and exhibits. |
-| `studio/models/` | Blender and Kiln build pipeline (`chibi.py`, `cast.py`, `cast_mesh.py`, `rig.py`, `rig/*.py`, `build.py`, `props_ai.py`, `props/*.cad.yaml`, `props/build_props.sh`, `props/build_*.py`, textures, and `props/yldm-horizontal-reverse.svg`). |
-| `studio/office.scene.yaml` | Studio office scene definition exported directly into runtime assets. |
-| `studio/sources.json` | Manifest (`version: 1`) pinning tested tool versions and exact byte sizes + SHA-256 digests for all 34 source inputs (7 cast meshes, 14 props, 13 artwork/texture files). |
-| `studio/rebuild.py` | Standalone input verifier and clean-room runtime asset builder. |
+| Path                       | Contents                                                                                                                                                                                                                                               |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `apps/viewer/`             | `@kaji-assets/viewer` — Local Three.js + React 19 + Tailwind CSS v4 + Vite+ Web browser for inspecting 3D `.glb` meshes (camera presets, wireframe, floor grid, axes, turntable spin, backdrop switch, material/node/bounds inspector) and 2D artwork. |
+| `packages/catalog/`        | `@kaji-assets/catalog` — Shared TypeScript library for zero-copy GLB binary JSON chunk parsing, asset directory scanning (`studio/`, `motion/`, optional `build/`), and `sources.json` manifest verification.                                          |
+| `motion/art/`              | 11 portrait and gallery illustrations (`ceo`, `ken`, `luna`, `maker`, `mira`, `pilot`, `scout`, three guide portraits, and `harbor.jpg`), copied directly into Kaji's runtime UI.                                                                      |
+| `studio/cast/`             | 7 high-resolution character source meshes (`01-Tide.glb` – `07-Coral.glb`) mapped to `mira`, `scout`, `luna`, `maker`, `pilot`, `ceo`, and `ken`.                                                                                                      |
+| `studio/props/`            | 14 PBR AI-generated prop meshes (`*-ai.glb`) for Studio rooms and exhibits.                                                                                                                                                                            |
+| `studio/models/`           | Blender and Kiln build pipeline (`chibi.py`, `cast.py`, `cast_mesh.py`, `rig.py`, `rig/*.py`, `build.py`, `props_ai.py`, `props/*.cad.yaml`, `props/build_props.sh`, `props/build_*.py`, `blossom.png`, and `props/yldm-horizontal-reverse.svg`).      |
+| `studio/office.scene.yaml` | Studio office scene definition exported directly into runtime assets.                                                                                                                                                                                  |
+| `studio/sources.json`      | Manifest (`version: 1`) pinning tested tool versions and exact byte sizes + SHA-256 digests for all 34 source inputs (7 cast meshes, 14 props, 13 artwork/texture files).                                                                              |
+| `studio/rebuild.py`        | Standalone input verifier and clean-room runtime asset builder.                                                                                                                                                                                        |
 
 ## Requirements
 
+- **Web asset viewer (`apps/viewer`)**: Node.js `>=24.11` and `pnpm`
 - **Source verification only (`--sources-only`)**: Python 3
 - **Full asset rebuild**:
   - Python 3, Git, and a POSIX shell
@@ -28,13 +31,25 @@ Exact tested versions are recorded in `studio/sources.json`.
 
 ## Usage
 
-### Verify source manifest (no Blender/Kiln required)
+### Launch the Web GLB & Asset Browser
 
 ```sh
-python3 studio/rebuild.py --sources-only
+pnpm install
+pnpm dev
 ```
 
-Checks that every `.glb` under `studio/cast/` and `studio/props/` is registered in `studio/sources.json` and that all 34 source files match their recorded byte length and SHA-256 digest.
+Opens at `http://127.0.0.1:4173`. Streams `.glb` and 2D artwork on demand directly from `studio/`, `motion/`, and (after running `pnpm assets:rebuild`) `build/studio/models/` so source meshes and built runtime outputs can be inspected side by side.
+
+### Workspace Checks & Tests
+
+```sh
+pnpm check          # Format, lint, and type-check all workspace packages
+pnpm test           # Run unit tests (@kaji-assets/catalog)
+pnpm build          # Production build of apps/viewer
+pnpm sources:verify # Verify all 34 source files against studio/sources.json
+```
+
+`Makefile` provides matching shortcuts (`make dev`, `make build`, `make check`, `make test`, `make verify`, `make rebuild`).
 
 ### Build runtime assets locally
 
@@ -75,6 +90,6 @@ Note that `assets/studio/rebuild.py` always checks out the exact `REVISION` comm
 
 1. Add, replace, or remove files under `studio/cast/`, `studio/props/`, `studio/models/`, or `motion/art/`.
 2. Update `studio/sources.json` with the exact `bytes` and `sha256` values for every changed or added source file (unregistered `.glb` files fail verification).
-3. Run `python3 studio/rebuild.py --sources-only` and `python3 studio/rebuild.py` to confirm a clean build.
-4. Commit and push to `yldm-ai/kaji-assets`.
+3. Run `make check && pnpm test && make rebuild` and inspect updated models in `make dev`.
+4. Commit and open a pull request on `yldm-ai/kaji-assets`.
 5. In `yldm-ai/kaji`, update `REVISION` in `assets/studio/rebuild.py` to the new commit SHA and run `KAJI_ASSETS=../kaji-assets python3 assets/studio/rebuild.py --write`.
