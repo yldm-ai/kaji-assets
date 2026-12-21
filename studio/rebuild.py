@@ -111,7 +111,7 @@ def generate(models):
 
 
 def export_runtime(ui, output):
-    # Kaji embeds the portrait sheets, gallery prints and logo directly. Silk and blossoms are only inputs to Blender.
+    # Kaji embeds the portrait sheets, gallery prints and logo directly. Blossoms are only inputs to Blender.
     files = [
         *ui.glob("motion/art/*.png"),
         *ui.glob("motion/art/*.jpg"),

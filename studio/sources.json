@@ -67,11 +67,6 @@
       "bytes": 8262528,
       "sha256": "74e7a4dfba8c8d5307b97ec3615cee1a4ee7a542d7244aca39b03e36520a2ba6"
     },
-    "board": {
-      "file": "board-ai.glb",
-      "bytes": 7447696,
-      "sha256": "997e9fa1e8d8fa4978e9716163837428e29b29bfb36f5c49d6dce32b4fbefbd4"
-    },
     "rack": {
       "file": "rack-ai.glb",
       "bytes": 5836900,
@@ -87,11 +82,6 @@
       "bytes": 6232504,
       "sha256": "c1b61e986ea22369c8d1268fd133e0bfe77f47611dd710a68751f96b691be6d0"
     },
-    "lift_door": {
-      "file": "lift_door-ai.glb",
-      "bytes": 6214884,
-      "sha256": "c1f0d2d15e92510ebda6750793a248c810958a876bb9d71d6cd5a02c5576354d"
-    },
     "round_table": {
       "file": "round_table-ai.glb",
       "bytes": 7241624,
@@ -101,11 +91,6 @@
       "file": "arcade-ai.glb",
       "bytes": 5531316,
       "sha256": "da1944601eb251faf65e986b1a506882accb1b81b52a93d9cea62fc5b1a59018"
-    },
-    "vending": {
-      "file": "vending-ai.glb",
-      "bytes": 5763644,
-      "sha256": "7b8f7cdd6e8e8aa16a34c819b6002d5bc78896b88ce1b5c75106ae2a00face72"
     },
     "award": {
       "file": "award-ai.glb",
@@ -141,7 +126,6 @@
     "motion/art/pilot.png": "bf5cfe6c50892f1714b260e09ba4a8b84ab7b0741d12235f828ee41f53316a2e",
     "motion/art/scout.png": "6af26488fa496be58964e4064d5d4e485477dc256f0008c39c88e9536350944f",
     "studio/models/blossom.png": "25d4e8e443453710649566ffab6ac2f56a5b6fb4368ef1c49a220f770fb67949",
-    "studio/models/props/yldm-horizontal-reverse.svg": "0154116c43e7f27430f9b3ce0d4b25f5dc22c9b8fd4d2815d6f21e8e8b80f2ed",
-    "studio/models/silk.jpg": "ed1a260c834824cdcac00d5de648a10dbd7c70b7fdb2a392a4960a70cef616c1"
+    "studio/models/props/yldm-horizontal-reverse.svg": "0154116c43e7f27430f9b3ce0d4b25f5dc22c9b8fd4d2815d6f21e8e8b80f2ed"
   }
 }

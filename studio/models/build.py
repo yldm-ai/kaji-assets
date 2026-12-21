@@ -1207,11 +1207,6 @@ def yldm_sign(x, y, z, width):
     _place("yldm", x, y, z, scale=width, baked=True)
 
 
-def lift_door(x, z):
-    # A 1.0 x 2.1 lift on the wall face at z with a floor indicator above and a call button on its outer side (prop_lift_door.glb, mirrored as prop_lift_door_l.glb).
-    _place("lift_door" if x > 0 else "lift_door_l", x, 0, z)
-
-
 def clock(x, y, z):
     part("ink", x, y, z + 0.015, 0.46, 0.03, 0.46, "cylinder", rx=math.pi / 2)
     part("snow", x, y, z + 0.035, 0.4, 0.01, 0.4, "cylinder", rx=math.pi / 2)
@@ -1255,10 +1250,6 @@ def board(x, y, z, w, h, kind):
             u, v = (i % 2 - 0.5) * w / 2, (0.5 - i // 2) * h / 2
             item("screen", u, v, w / 2 - 0.08, h / 2 - 0.08)
             item("screenoff", u + (0.25 if i % 2 else -0.2), v - 0.04, 0.16, 0.26, layer=1)
-        return
-    if kind == "kanban" and (round(w, 2), round(h, 2)) == (2.6, 1.1) and not _walled():
-        # A free-standing 2.6 m kanban is one generated model with its notes painted on (prop_board.glb). One hung in a wall group keeps the CAD frame and notes below (see _place).
-        _place("board", x, y, z)
         return
     # The frame (props/board.cad.yaml) comes in the three sizes the boards use.
     _place({(2.6, 1.1): "board", (2.2, 1.0): "board_countdown", (1.32, 0.8): "board_mobile"}[(round(w, 2), round(h, 2))], x, y, z, baked=True)
@@ -1747,10 +1738,6 @@ def bench(x, z, yaw, length=1.4):
     part("bark", 0, 0.68, -0.17, length, 0.32, 0.06, parent=g)
 
 
-def vending(x, z, yaw):
-    # A drinks machine 0.9 wide, its glass front on local +Z (prop_vending.glb).
-    _place("vending", x, 0, z, ry=yaw)
-
 def core(x0, z0, x1, z1):
     # Keep the executive desktop and decision tray inside the original footprint.
     box("slate", x0, 0, z0, x1, 0.014, 0.5)
@@ -1917,8 +1904,6 @@ def _corridor_props_model():
             bench(x, z, yaw, length=max(x1 - x0, z1 - z0))
         elif p["kind"] == "cooler":
             cooler(x, z)
-        elif p["kind"] == "vending":
-            vending(x, z, yaw)
         elif p["kind"] == "bar":
             _atrium(x0, z0, x1, z1)
 

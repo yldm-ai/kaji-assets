@@ -2,7 +2,7 @@
 
 Blender fits the selected sources to the layout and writes temporary meshes. build.py applies the office screen and lamp materials and writes one canonical prop_<name>.glb for each model the scene places. Regular builds reuse the committed files.
 
-Footprints use metres, y up, local +Z the front, w along X, d along Z, h along Y. The origin is the floor under the bounding box centre unless ORIGIN says otherwise: "front" puts the front face on z 0 (the bookcase), "wall" puts the back on z 0 and centres the height on y 0 (the wall board), "wallfloor" puts the back on z 0 with the floor at y 0 (the lift door), and "foot" centres x and z on the monitor's foot instead of the panel.
+Footprints use metres, y up, local +Z the front, w along X, d along Z, h along Y. The origin is the floor under the bounding box centre unless ORIGIN says otherwise: "front" puts the front face on z 0 (the bookcase), and "foot" centres x and z on the monitor's foot instead of the panel.
 
 Some faces leave the texture for one of build.py's own materials, so the office treats them like its other parts: a monitor's or the arcade's glass becomes the "screen" material, which glows and dims with the room, and the arcade's marquee, which the generator painted grey, becomes the "lamp" material. build.py swaps in its own definition of each by name. Every desk monitor also gets the status strip props/monitor.cad.yaml has, a "screen" bar low on the panel's back in a node of its own, which officescene.go's statusStrips finds by height. Each such part is its own glTF node at the centre of its bounds.
 
@@ -33,14 +33,11 @@ PIECES = {
     "plant": {"roughness": 0.8, "angle": 180},
     "sofa": {"roughness": 0.85, "angle": 180},
     "beanbag": {"roughness": 0.9, "turn": math.pi / 2, "angle": 180},
-    "board": {"roughness": 0.7},
     "rack": {"roughness": 0.6},
     "cooler": {"roughness": 0.5},
     "shelf_books": {"roughness": 0.7, "double": True},
-    "lift_door": {"roughness": 0.5},
     "round_table": {"roughness": 0.6},
     "arcade": {"roughness": 0.6},
-    "vending": {"roughness": 0.5, "double": True},
     "award": {"roughness": 0.45, "turn": -math.pi / 2},
     "easel": {"roughness": 0.72, "turn": math.radians(-68.5), "angle": 18, "double": True},
     "kiosk": {"roughness": 0.5, "turn": -math.pi / 2},
@@ -61,15 +58,11 @@ OUTPUTS = {
     "beanbag_jade": ("beanbag", 0.77, 0.71, 0.5, {}),
     "beanbag_gold": ("beanbag", 0.77, 0.71, 0.5, dict(tint="ffbb45")),
     "beanbag_rose": ("beanbag", 0.77, 0.71, 0.5, dict(tint="fb92ac")),
-    "board": ("board", 2.68, 0.06, 1.18, dict(origin="wall")),
     "rack": ("rack", 0.42, 0.6, 1.9, {}),
     "cooler": ("cooler", 0.32, 0.32, 1.36, {}),
     "shelf_books": ("shelf_books", 1.2, 0.45, 0.9, dict(origin="front")),
-    "lift_door": ("lift_door", 1.1, 0.06, 2.2, dict(origin="wallfloor")),
-    "lift_door_l": ("lift_door", 1.1, 0.06, 2.2, dict(origin="wallfloor", mirror=True)),
     "round_table": ("round_table", 2.04, 2.04, 0.72, {}),
     "arcade": ("arcade", 0.6, 0.73, 1.6, {}),
-    "vending": ("vending", 0.9, 0.44, 1.85, {}),
     "award": ("award", 0.43, 0.37, 1.04, {}),
     "easel": ("easel", 0.64, 0.60, 1.60, {}),
     "kiosk": ("kiosk", 0.56, 0.64, 1.50, dict(kiosk_screen=True)),
@@ -368,22 +361,11 @@ def fittings(body, piece, w, h):
     elif piece == "round_table":
         for i in range(48):
             mount(0, h-.043, gold, .026, .026, .009, round_head=True, angle=math.tau*i/48)
-    elif piece == "board":
-        for row in range(2):
-            for col in range(6):
-                x = (col-2.5)*w*.151
-                mount(x, .269-.315*row, gold, .054, .054, .021, round_head=True)
     elif piece == "shelf_books":
         for i in range(3):
             x = (i-1)*w*.317
             mount(x, .61, gold, .116, .033, .007)
             mount(x, .61, dark, .089, .018, .009)
-    elif piece == "lift_door":
-        for side in (-1, 1):
-            for j in range(3):
-                mount(side*.047, .996+j*.057, gold, .02, .034, .006, round_head=True)
-        for i in range(5):
-            mount((i-2)*.029, 2.13, enamel if i == 2 else dark, .014, .028, .005)
     elif piece == "rack":
         for z in (.176, .756, 1.355):
             for i in range(9):
@@ -401,21 +383,6 @@ def fittings(body, piece, w, h):
             mount(side*.036, .662, dark, .009, .047, .022)
         for i in range(9):
             mount((i-4)*.034, .172, dark, .014, .078, .006)
-    elif piece == "vending":
-        # The original lower service bay has open triangles. Fit a continuous panel with a keypad and a recessed air return over it.
-        def panel(slot, x, y, z, width, depth, height):
-            frame = Matrix.Translation((x, y, z)) @ Matrix.Diagonal((width, depth, height, 1))
-            for v in bmesh.ops.create_cube(mesh, size=1, matrix=frame)["verts"]:
-                for face in v.link_faces:
-                    face.material_index = slot
-
-        panel(dark, .315, -.195, .478, .221, .049, .921)
-        panel(gold, .315, -.222, .734, .162, .013, .218)
-        for i in range(3):
-            for j in range(4):
-                panel(enamel if j == 0 else dark, .315+.045*(i-1), -.231, .734+.049*(j-1.5), .034, .012, .032)
-        for i in range(6):
-            panel(gold, .315, -.221, .102+i*.027, .148, .008, .008)
     elif piece == "award":
         for sx in (-1, 1):
             for sz in (.13, .20):

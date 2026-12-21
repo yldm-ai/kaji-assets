@@ -1,4 +1,4 @@
-"""Shared Blender mesh, portrait material and joint export helpers for both Studio casts."""
+"""Shared Blender mesh and material helpers for Studio environment models."""
 
 import itertools
 import math
@@ -9,25 +9,7 @@ from mathutils import Vector
 
 out = Path(__file__).resolve().parent
 art = out.parent.parent / "motion" / "art"
-gold, gleam, ink, linen, leather, skin = (
-    "efbc6a",
-    "ffedb0",
-    "14172e",
-    "fff2dd",
-    "352636",
-    "ffc6a4",
-)
-
-# Hair shadow, light, tunic, mantle, jewel, eye centre and chin in the original square artwork, including its four-pixel gutter.
-cast = {
-    "ceo": ("978a92", "eee6df", "23294c", "17707b", "57ffe4", 324, 310, 520),
-    "mira": ("692034", "a6394b", "fff1de", "9d293d", "ff5550", 319, 316, 513),
-    "ken": ("27233e", "453d68", "203879", "c68a3b", "45bcff", 321, 310, 527),
-    "luna": ("624171", "b397cb", "e9dff3", "49306b", "24e4ef", 324, 321, 517),
-    "pilot": ("1b3044", "34606c", "222846", "a72e52", "72daff", 366, 360, 575),
-    "scout": ("4d2927", "844738", "12473e", "498060", "eaff81", 405, 366, 580),
-    "maker": ("996950", "e2bf8f", "6a273e", "401931", "4aefc0", 376, 321, 570),
-}
+gold, gleam = "efbc6a", "ffedb0"
 
 
 def material(key, polished):
@@ -46,7 +28,7 @@ def material(key, polished):
     if "." in key:
         texture = m.node_tree.nodes.new("ShaderNodeTexImage")
         texture.image = bpy.data.images.load(
-            str((out if key in ("blossom.png", "silk.jpg") else art) / key)
+            str((out if key == "blossom.png" else art) / key)
         )
         if key == "blossom.png":
             m.node_tree.links.new(texture.outputs["Alpha"], shader.inputs["Alpha"])
@@ -56,11 +38,6 @@ def material(key, polished):
         rgb = [pow(int(key[i : i + 2], 16) / 255, 2.2) for i in (0, 2, 4)]
         shader.inputs["Base Color"].default_value = (*rgb, 1)
     return m
-
-
-# Coordinates in this file match the game (+Y up, +Z forward). Group surfaces by joint to keep the runtime draw list small.
-def silk_uv(tile, u, v):
-    return ((tile % 3 + 0.022 + 0.956 * u) / 3, (1 - tile // 3 + 0.022 + 0.956 * v) / 2)
 
 
 pieces = []

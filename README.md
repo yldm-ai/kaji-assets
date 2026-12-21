@@ -10,10 +10,10 @@ Building and running Kaji does **not** require access to this repository—the m
 | --- | --- |
 | `motion/art/` | 11 portrait and gallery illustrations (`ceo`, `ken`, `luna`, `maker`, `mira`, `pilot`, `scout`, three guide portraits, and `harbor.jpg`), copied directly into Kaji's runtime UI. |
 | `studio/cast/` | 7 high-resolution character source meshes (`01-Tide.glb` – `07-Coral.glb`) mapped to `mira`, `scout`, `luna`, `maker`, `pilot`, `ceo`, and `ken`. |
-| `studio/props/` | 17 PBR AI-generated prop meshes (`*-ai.glb`) for Studio rooms and exhibits. |
+| `studio/props/` | 14 PBR AI-generated prop meshes (`*-ai.glb`) for Studio rooms and exhibits. |
 | `studio/models/` | Blender and Kiln build pipeline (`chibi.py`, `cast.py`, `cast_mesh.py`, `rig.py`, `rig/*.py`, `build.py`, `props_ai.py`, `props/*.cad.yaml`, `props/build_props.sh`, `props/build_*.py`, textures, and `props/yldm-horizontal-reverse.svg`). |
 | `studio/office.scene.yaml` | Studio office scene definition exported directly into runtime assets. |
-| `studio/sources.json` | Manifest (`version: 1`) pinning tested tool versions and exact byte sizes + SHA-256 digests for all 38 source inputs (7 cast meshes, 17 props, 14 artwork/texture files). |
+| `studio/sources.json` | Manifest (`version: 1`) pinning tested tool versions and exact byte sizes + SHA-256 digests for all 34 source inputs (7 cast meshes, 14 props, 13 artwork/texture files). |
 | `studio/rebuild.py` | Standalone input verifier and clean-room runtime asset builder. |
 
 ## Requirements
@@ -34,7 +34,7 @@ Exact tested versions are recorded in `studio/sources.json`.
 python3 studio/rebuild.py --sources-only
 ```
 
-Checks that every `.glb` under `studio/cast/` and `studio/props/` is registered in `studio/sources.json` and that all 38 source files match their recorded byte length and SHA-256 digest.
+Checks that every `.glb` under `studio/cast/` and `studio/props/` is registered in `studio/sources.json` and that all 34 source files match their recorded byte length and SHA-256 digest.
 
 ### Build runtime assets locally
 
