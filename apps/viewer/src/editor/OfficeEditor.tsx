@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Armchair, Copy, Grid2x2, Lock, Orbit, Plus, RotateCcw, Trash2 } from "lucide-react";
 import { useMessages } from "../i18n.ts";
+import { useWebTools, transformPatch } from "../webmcp.ts";
 import { displayName } from "../library.ts";
 import { createMapRenderer } from "../maps/mapRenderer.ts";
 import { levels, type Level, type MapRoute } from "../maps/mapScene.ts";
@@ -34,7 +35,9 @@ export function OfficeEditor({ map, onClose }: { map: MapRoute; onClose: () => v
   const [level, setLevel] = useState<Floor>(map.level === "skyport" ? "office" : map.level);
   const [room, setRoom] = useState(map.room || "floor");
   const [id, select] = useState(() => firstIn(current, room)?.id ?? "");
-  const [view, setView] = useState<"plan" | "overview">("plan");
+  const [view, setView] = useState<"plan" | "overview">(
+    map.view === "overview" ? "overview" : "plan",
+  );
   const [model, choose] = useState("prop_plant");
   const [snap, setSnap] = useState(true);
   const [attempt, retry] = useState(0);
@@ -48,6 +51,17 @@ export function OfficeEditor({ map, onClose }: { map: MapRoute; onClose: () => v
   const latest = useRef({ current, change, snap });
   latest.current = { current, change, snap };
   const [focusRoom, focus] = useState(map.room || "");
+  const lastRoute = useRef(map);
+  useEffect(() => {
+    if (lastRoute.current === map || map.level === "skyport") return;
+    lastRoute.current = map;
+    setLevel(map.level);
+    setView(map.view === "overview" ? "overview" : "plan");
+    const next = map.room || "floor";
+    setRoom(next);
+    focus(map.room);
+    select(firstIn(latest.current.current, next)?.id ?? "");
+  }, [map]);
   const topology = current.map((p) => p.id + ":" + p.model).join(",");
   useEffect(() => {
     try {
@@ -118,27 +132,81 @@ export function OfficeEditor({ map, onClose }: { map: MapRoute; onClose: () => v
     select(firstIn(current, next)?.id ?? "");
   }
   const activeRoom = selected?.room ?? room;
-  function add(copy?: Furniture) {
+  function add(
+    copy?: Furniture,
+    target = copy?.room ?? activeRoom,
+    asset = model,
+    patch: ReturnType<typeof transformPatch> = {},
+  ) {
     if (current.length >= 1000) return;
-    const target = copy?.room ?? activeRoom;
     let index = 0;
     while (current.some((item) => item.id === "prop_" + target + "_" + index)) index++;
     const item = {
       ...(copy
         ? { ...copy, x: copy.x + 0.4, z: copy.z + 0.4 }
-        : { x: 0, y: 0, z: 0, yaw: 0, scale: 1, model }),
+        : { x: 0, y: 0, z: 0, yaw: 0, scale: 1, model: asset }),
+      ...patch,
       room: target,
       id: "prop_" + target + "_" + index,
     };
     change([...current, item]);
     select(item.id);
+    return item;
   }
-  function remove() {
-    if (!selected || locked) return;
-    const list = current.filter((p) => p !== selected);
+  function remove(item = selected) {
+    if (!item || isLocked(item)) return;
+    const list = current.filter((p) => p !== item);
     change(list);
-    select(firstIn(list, activeRoom)?.id ?? "");
+    select(firstIn(list, item.room)?.id ?? "");
   }
+  useWebTools({
+    furniture: ({ room = activeRoom }) => {
+      if (!roomIds.includes(room)) throw new Error("Unknown room");
+      return {
+        level,
+        view,
+        status,
+        room,
+        rooms: roomIds,
+        models: propModels,
+        selected: selected?.id,
+        items: current.filter((p) => p.room === room).map((p) => ({ ...p, locked: isLocked(p) })),
+      };
+    },
+    add_furniture: ({ room, model, ...args }) => {
+      if (
+        !room ||
+        !model ||
+        !roomIds.includes(room) ||
+        !propModels.includes(model) ||
+        current.length >= 1000
+      )
+        throw new Error("Use a room and model from kaji_furniture, with at most 1000 items");
+      openRoom(room);
+      choose(model);
+      return add(undefined, room, model, transformPatch(args));
+    },
+    edit_furniture: ({ id, action, ...args }) => {
+      const item = current.find((p) => p.id === id);
+      if (!item || !action) throw new Error("Unknown furniture");
+      if (action !== "select" && isLocked(item)) throw new Error("Game-controlled placement");
+      if ((action === "update") !== !!Object.keys(args).length)
+        throw new Error("Provide transform fields only for update");
+      if (action === "duplicate" && current.length >= 1000)
+        throw new Error("Furniture limit reached");
+      openRoom(item.room);
+      if (action === "delete") {
+        remove(item);
+        return { deleted: id };
+      }
+      if (action === "duplicate") return add(item);
+      select(item.id);
+      if (action === "select") return item;
+      const next = { ...item, ...transformPatch(args) };
+      change(current.map((p) => (p === item ? next : p)));
+      return next;
+    },
+  });
   const roomLabel = (key: string) =>
     key === "floor" ? m.common : (t.map[key as keyof typeof t.map] ?? key);
   return (
@@ -271,7 +339,7 @@ export function OfficeEditor({ map, onClose }: { map: MapRoute; onClose: () => v
                   <button
                     className="icon delete-item"
                     title={m.remove}
-                    onClick={remove}
+                    onClick={() => remove()}
                     disabled={locked}
                   >
                     <Trash2 />

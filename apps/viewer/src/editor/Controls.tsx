@@ -1,6 +1,7 @@
 import { ArrowLeft, Download, Undo2, Redo2, RotateCcw, HardDrive, Check } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useMessages } from "../i18n.ts";
+import { useWebTools } from "../webmcp.ts";
 import type { Transform } from "./model.ts";
 
 export function useDraft<T>(id: string, initial: T, valid: (value: T) => boolean) {
@@ -80,6 +81,7 @@ export function useDraft<T>(id: string, initial: T, valid: (value: T) => boolean
     current,
     change,
     controls: {
+      draftId: id,
       undo,
       redo,
       hasUndo: past.length > 0,
@@ -113,10 +115,14 @@ export function EditorBar({
       return () => clearTimeout(id);
     }
   }, [state]);
-  async function download() {
+  async function download(signal?: AbortSignal) {
     setState("busy");
     try {
       const data = await exportFile();
+      if (signal?.aborted) {
+        setState("idle");
+        return false;
+      }
       const url = URL.createObjectURL(data);
       const a = document.createElement("a");
       a.href = url;
@@ -124,10 +130,42 @@ export function EditorBar({
       a.click();
       window.setTimeout(() => URL.revokeObjectURL(url), 30000);
       setState("done");
+      return true;
     } catch {
       setState("failed");
+      return false;
     }
   }
+  useWebTools({
+    draft: () => ({
+      draftId: controls.draftId,
+      filename,
+      changed: controls.changed,
+      saved: controls.saved,
+      canUndo: controls.hasUndo,
+      canRedo: controls.hasRedo,
+      canExport: !disabled && state !== "busy",
+    }),
+    history: ({ draftId, action }) => {
+      if (draftId !== controls.draftId || !action) throw new Error("Check the active draft ID");
+      if (
+        action === "undo"
+          ? !controls.hasUndo
+          : action === "redo"
+            ? !controls.hasRedo
+            : !controls.changed
+      )
+        throw new Error("No edit to " + action);
+      controls[action]();
+      return { filename, action };
+    },
+    export: async ({ draftId }, signal) => {
+      if (draftId !== controls.draftId || disabled || state === "busy")
+        throw new Error("Check kaji_draft for the draft ID and export readiness");
+      if (!(await download(signal))) throw new Error("Export canceled or failed");
+      return { filename, downloadRequested: true };
+    },
+  });
   return (
     <header className="edit-bar">
       <button className="icon" title={t.back} onClick={onClose}>

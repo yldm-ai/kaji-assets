@@ -46,7 +46,15 @@ import { ArtViewport } from "./components/ArtViewport.tsx";
 import type { CameraLink } from "./components/GlbViewport.tsx";
 import { Inspector } from "./components/Inspector.tsx";
 import { Sidebar } from "./components/Sidebar.tsx";
-import { mapHash, readMap, mapForAsset, type MapRoute } from "./maps/mapScene.ts";
+import { useWebTools, activeToolNames } from "./webmcp.ts";
+import {
+  levels,
+  locations,
+  mapHash,
+  readMap,
+  mapForAsset,
+  type MapRoute,
+} from "./maps/mapScene.ts";
 
 const Editor = lazy(() => import("./editor/Editor.tsx"));
 const MapExplorer = lazy(() => import("./maps/MapExplorer.tsx"));
@@ -424,6 +432,73 @@ export function App() {
     setCategory("all");
     setQuery("");
   };
+  function openToolView(route: MapRoute | null, edit = false) {
+    dialog.current?.close();
+    setDrawer(null);
+    setMap(route);
+    setEditing(edit);
+    setMissing(false);
+  }
+  useWebTools({
+    status: () => ({
+      loading,
+      available: activeToolNames(),
+      error: !!error,
+      editing,
+      map,
+      assetId: map ? undefined : activeId,
+      compareId: map ? undefined : other?.id,
+      maps: levels.map((level) => ({
+        level,
+        rooms: locations(level).map((r) => r.id),
+        editable: level !== "skyport",
+      })),
+    }),
+    search: ({ query = "", scope, kind, offset = 0, limit = 20 }) => {
+      if (!catalog) throw new Error("Catalog unavailable. Check kaji_status.");
+      const matches = filterAssets(catalog.assets, "all", query).filter(
+        (item) =>
+          (!scope || (item.category === "runtime") === (scope === "runtime")) &&
+          (!kind || kind === item.kind),
+      );
+      return {
+        total: matches.length,
+        assets: matches
+          .slice(offset, offset + limit)
+          .map(({ id, name, kind, category, bytes }) => ({ id, name, kind, category, bytes })),
+      };
+    },
+    open_asset: ({ id, compareId, edit = false }) => {
+      const asset = catalog?.assets.find((a) => a.id === id);
+      if (!asset) throw new Error("Unknown asset ID");
+      if (
+        compareId !== undefined &&
+        (edit || compareId === id || !catalog?.assets.some((a) => a.id === compareId))
+      )
+        throw new Error("Comparison requires a different valid ID in preview mode");
+      if (edit && asset.kind === "image") throw new Error("Images are read-only");
+      resetFilters();
+      setRuntime(asset.category === "runtime");
+      setSelectedId(asset.id);
+      setReferenceId(compareId ?? null);
+      openToolView(null, edit);
+      return { id, compareId, editing: edit, kind: asset.kind };
+    },
+    open_map: ({ level, room, view, edit = false, ...options }) => {
+      if (!level) throw new Error("Missing level");
+      if (edit && (level === "skyport" || view === "walk" || Object.keys(options).length))
+        throw new Error("Office editing supports level, room and plan or overview only");
+      if (room && !locations(level).some((r) => r.id === room)) throw new Error("Unknown map room");
+      const route = {
+        level,
+        room: room ?? (level === "skyport" ? locations(level)[0].id : ""),
+        view: view ?? (edit ? "plan" : "overview"),
+        ...options,
+      };
+      openToolView(route, edit);
+      return { route, editing: edit };
+    },
+  });
   const library = (
     <Sidebar
       catalog={catalog}
@@ -480,7 +555,12 @@ export function App() {
               </div>
             }
           >
-            <Editor asset={selected} map={map} onClose={() => setEditing(false)} />
+            <Editor
+              key={map ? "office" : activeId}
+              asset={selected}
+              map={map}
+              onClose={() => setEditing(false)}
+            />
           </Suspense>
         </div>
       </MessagesContext.Provider>
@@ -545,7 +625,15 @@ export function App() {
             <span>{map ? t.map.assets : targetMap ? t.openMap : t.map.maps}</span>
           </button>
           {canEdit && (
-            <button className="edit-entry" title={t.editor.edit} onClick={() => setEditing(true)}>
+            <button
+              className="edit-entry"
+              title={t.editor.edit}
+              onClick={() => {
+                // Manual editing starts in plan view. The preview defaults to overview when omitted.
+                if (map?.view === "overview") setMap({ ...map, view: undefined });
+                setEditing(true);
+              }}
+            >
               <Pencil />
               <span>{t.editor.edit}</span>
             </button>
