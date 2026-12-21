@@ -1,8 +1,9 @@
 import type { AssetCategory, AssetEntry } from "@kaji-assets/catalog/types";
 
+import { layoutLevel } from "./maps/mapScene.ts";
 import { messages } from "./i18n.ts";
 
-export type CategoryFilter = "all" | AssetCategory | "scenes" | "documents";
+export type CategoryFilter = "all" | AssetCategory | "scenes";
 export function groupFor(item: AssetEntry): CategoryFilter {
   if (item.category !== "runtime") return item.category;
   if (item.kind === "text") return "documents";
@@ -48,9 +49,11 @@ export function filterAssets(
   return assets.filter((asset) => {
     if (favorites && !favorites.includes(asset.id)) return false;
     if (category !== "all" && groupFor(asset) !== category) return false;
+    const level = layoutLevel(asset.relativePath);
     const text = [
       asset.name,
       displayName(asset.name),
+      ...(level ? Object.values(messages).map((labels) => labels.map[level]) : []),
       asset.category,
       asset.relativePath,
       asset.kind,

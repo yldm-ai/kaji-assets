@@ -226,14 +226,17 @@ export function Sidebar({
           <Star />
         </button>
       </div>
-      <nav className={runtime ? "runtime-nav" : ""} aria-label={t.categories}>
+      <nav
+        className={runtime || catalog?.counts.build ? "runtime-nav" : "source-nav"}
+        aria-label={t.categories}
+      >
         {(runtime
           ? (["all", "cast", "props", "scenes", "art", "documents"] as const)
-          : (["all", "cast", "props", "build", "art"] as const)
+          : (["all", "cast", "props", "build", "art", "documents"] as const)
         ).map((id) => {
           const count =
             id === "all" ? scope.length : scope.filter((item) => groupFor(item) === id).length;
-          if (id === "build" && !count && category !== id) return null;
+          if ((id === "build" || id === "documents") && !count && category !== id) return null;
           return (
             <button
               key={id}

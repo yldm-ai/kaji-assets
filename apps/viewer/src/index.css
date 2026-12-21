@@ -1324,6 +1324,8 @@ dialog .panel-heading {
   max-height: 100%;
 }
 .document-preview {
+  display: flex;
+  flex-direction: column;
   position: relative;
   width: 100%;
   height: 100%;
@@ -1331,13 +1333,60 @@ dialog .panel-heading {
   min-width: 0;
 }
 .document-preview .share {
-  position: absolute;
-  top: 12px;
-  right: 14px;
+  position: relative;
+}
+.text-tools {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  background: var(--raised);
+  border-bottom: 1px solid var(--line);
+  padding: 6px 10px;
+}
+.text-tools input {
+  flex: 1;
+  min-width: 0;
+  height: 32px;
+  border-radius: 6px;
   background: var(--panel);
   border: 1px solid var(--edge);
+  padding: 0 9px;
+}
+.text-tools span {
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.text-tools button[aria-pressed="true"] {
+  color: var(--accent);
+  background: var(--line);
+}
+.file-text.wrapped {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.file-text mark {
+  background: #ffcd76;
+  color: #271a05;
+  border-radius: 2px;
+}
+@container (width < 405px) {
+  .text-tools {
+    padding: 4px;
+    gap: 0;
+  }
+  .text-tools input {
+    font-size: 16px;
+  }
+  .text-tools .icon {
+    min-width: 34px;
+  }
+  .file-text {
+    padding: 12px;
+  }
 }
 .document-preview .share span {
+  z-index: 1;
   top: calc(100% + 4px);
   bottom: auto;
   right: 0;

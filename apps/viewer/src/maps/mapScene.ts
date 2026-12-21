@@ -33,7 +33,8 @@ export function layoutLevel(path: string) {
 export function mapForAsset(path: string): MapRoute | undefined {
   const level = layoutLevel(path);
   if (level) return { level, room: "", view: "plan" };
-  if (path === "runtime/studio/office.scene.yaml") return { level: "office", room: "" };
+  if (path === "runtime/studio/office.scene.yaml" || path === "studio/office.scene.yaml")
+    return { level: "office", room: "" };
   const officeRoom = scene.floors.office.rooms.find(
     ({ id }) => path === `runtime/studio/models/office_${id}.glb`,
   );

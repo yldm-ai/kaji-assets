@@ -5,6 +5,9 @@ import {
   Check,
   Columns2,
   Copy,
+  WrapText,
+  ChevronUp,
+  ChevronDown,
   Link2,
   Unlink2,
   ChevronLeft,
@@ -55,9 +58,35 @@ function TextPreview({ asset }: { asset: AssetEntry }) {
   const [text, setText] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  const [query, setQuery] = useState("");
+  const [index, setIndex] = useState(0);
+  const [wrap, setWrap] = useState(true);
+  const match = useRef<HTMLElement>(null);
+  const positions = useMemo(() => {
+    if (!text || !query) return [];
+    const haystack = text.toLowerCase();
+    const needle = query.toLowerCase();
+    const offsets: number[] = [];
+    let offset = haystack.indexOf(needle);
+    while (offset >= 0) {
+      offsets.push(offset);
+      offset = haystack.indexOf(needle, offset + needle.length);
+    }
+    return offsets;
+  }, [text, query]);
+  const position = positions[index];
+  useEffect(() => {
+    match.current?.scrollIntoView({ block: "center", inline: "nearest" });
+  }, [position, query, wrap]);
+  function advance(delta: number) {
+    if (positions.length) setIndex((i) => (i + delta + positions.length) % positions.length);
+  }
   useEffect(() => {
     const controller = new AbortController();
-    void fetch(assetUrl(asset), { signal: controller.signal })
+    void fetch(assetUrl(asset), {
+      signal: controller.signal,
+      cache: attempt ? "reload" : "default",
+    })
       .then((response) => {
         if (!response.ok) throw new Error(response.statusText);
         return response.text();
@@ -72,7 +101,7 @@ function TextPreview({ asset }: { asset: AssetEntry }) {
   }, [asset, attempt]);
   if (failed)
     return (
-      <div role="alert">
+      <div className="preview-error" role="alert">
         {t.textFailed}{" "}
         <button
           onClick={() => {
@@ -87,9 +116,67 @@ function TextPreview({ asset }: { asset: AssetEntry }) {
   if (text === null) return <div role="status">{t.scanning}</div>;
   return (
     <div className="document-preview">
-      <CopyButton text={text} />
-      <pre className="file-text" tabIndex={0} aria-label={asset.name}>
-        {text}
+      <div className="text-tools">
+        <input
+          type="search"
+          value={query}
+          aria-label={t.findText}
+          placeholder={t.findText}
+          onChange={(e) => {
+            setQuery(e.target.value);
+            setIndex(0);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && !e.nativeEvent.isComposing) advance(e.shiftKey ? -1 : 1);
+          }}
+        />
+        {query && (
+          <>
+            <span role="status">
+              {positions.length ? index + 1 : 0}/{positions.length}
+            </span>
+            <button
+              className="icon"
+              title={t.previousMatch}
+              disabled={positions.length < 2}
+              onClick={() => advance(-1)}
+            >
+              <ChevronUp />
+            </button>
+            <button
+              className="icon"
+              title={t.nextMatch}
+              disabled={positions.length < 2}
+              onClick={() => advance(1)}
+            >
+              <ChevronDown />
+            </button>
+          </>
+        )}
+        <button
+          className="icon"
+          title={t.wrapText}
+          aria-pressed={wrap}
+          onClick={() => setWrap(!wrap)}
+        >
+          <WrapText />
+        </button>
+        <CopyButton text={text} />
+      </div>
+      <pre
+        className={wrap ? "file-text wrapped" : "file-text"}
+        tabIndex={0}
+        aria-label={asset.name}
+      >
+        {position === undefined ? (
+          text
+        ) : (
+          <>
+            {text.slice(0, position)}
+            <mark ref={match}>{text.slice(position, position + query.length)}</mark>
+            {text.slice(position + query.length)}
+          </>
+        )}
       </pre>
     </div>
   );

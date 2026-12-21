@@ -27,20 +27,20 @@ export function ArtViewport({ asset }: { asset: AssetEntry }) {
 
   function transform(factor: number, from?: Point, to = from) {
     const img = image.current;
-    const canvas=img?.offsetParent;
+    const canvas = img?.offsetParent;
     if (!img || !canvas) return;
-    const rect=canvas.getBoundingClientRect();
-    const cx=rect.left+img.offsetLeft+img.offsetWidth/2;
-    const cy=rect.top+img.offsetTop+img.offsetHeight/2;
+    const rect = canvas.getBoundingClientRect();
+    const cx = rect.left + img.offsetLeft + img.offsetWidth / 2;
+    const cy = rect.top + img.offsetTop + img.offsetHeight / 2;
     // Both touch points can move before React commits a frame. Apply each delta to the pending view.
-    setView(prev=>{
-      const zoom=Math.min(6,Math.max(0.25,prev.zoom*factor));
-      const ratio=zoom/prev.zoom;
-      if(!from || !to) return {...prev,zoom};
+    setView((prev) => {
+      const zoom = Math.min(6, Math.max(0.25, prev.zoom * factor));
+      const ratio = zoom / prev.zoom;
+      if (!from || !to) return { ...prev, zoom };
       return {
         zoom,
-        x: to.x-cx-(from.x-cx-prev.x)*ratio,
-        y: to.y-cy-(from.y-cy-prev.y)*ratio,
+        x: to.x - cx - (from.x - cx - prev.x) * ratio,
+        y: to.y - cy - (from.y - cy - prev.y) * ratio,
       };
     });
   }
@@ -63,9 +63,7 @@ export function ArtViewport({ asset }: { asset: AssetEntry }) {
     <div className="art-view">
       <div
         className="art-canvas"
-        onWheel={(e) =>
-          transform(Math.exp(-e.deltaY * 0.002), { x: e.clientX, y: e.clientY })
-        }
+        onWheel={(e) => transform(Math.exp(-e.deltaY * 0.002), { x: e.clientX, y: e.clientY })}
         onDoubleClick={() => setView(initialView)}
         onPointerDown={(e) => {
           if (e.button !== 0 || pointers.current.size >= 2) return;
@@ -97,11 +95,19 @@ export function ArtViewport({ asset }: { asset: AssetEntry }) {
       </div>
       <span className="dimensions">{dimensions}</span>
       <div className="tools">
-        <button title={t.zoomOut} disabled={zoom <= 0.25} onClick={() => transform((zoom-0.25)/zoom)}>
+        <button
+          title={t.zoomOut}
+          disabled={zoom <= 0.25}
+          onClick={() => transform((zoom - 0.25) / zoom)}
+        >
           <Minus />
         </button>
         <span>{Math.round(zoom * 100)}%</span>
-        <button title={t.zoomIn} disabled={zoom >= 6} onClick={() => transform((zoom+0.25)/zoom)}>
+        <button
+          title={t.zoomIn}
+          disabled={zoom >= 6}
+          onClick={() => transform((zoom + 0.25) / zoom)}
+        >
           <Plus />
         </button>
         <i />

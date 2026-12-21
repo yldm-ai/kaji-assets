@@ -13,6 +13,19 @@ describe("scanCatalog", () => {
     expect(snapshot.counts.cast).toBe(7);
     expect(snapshot.counts.props).toBe(14);
     expect(snapshot.counts.art).toBe(13);
+    const documents = snapshot.assets.filter((item) => item.category === "documents");
+    expect(snapshot.counts.documents).toBe(6);
+    expect(documents.map((item) => item.relativePath).sort()).toEqual([
+      "studio/models/props/board.cad.yaml",
+      "studio/models/props/desk.cad.yaml",
+      "studio/models/props/monitor.cad.yaml",
+      "studio/models/props/shelf.cad.yaml",
+      "studio/office.scene.yaml",
+      "studio/sources.json",
+    ]);
+    expect(
+      documents.every((item) => item.kind === "text" && item.contentHash && !item.manifest),
+    ).toBe(true);
     const runtime = snapshot.assets.filter((a) => a.category === "runtime");
     expect(snapshot.counts.runtime).toBe(120);
     expect(runtime.filter((a) => a.kind === "glb")).toHaveLength(74);
@@ -51,7 +64,10 @@ describe("scanCatalog", () => {
       await mkdir(path.join(root, "motion/art"), { recursive: true });
       const file = path.join(root, "motion/art/ceo.png");
       await copyFile(path.join(repoRoot, "motion/art/ceo.png"), file);
-      const [original] = (await scanCatalog(root)).assets;
+      await writeFile(path.join(root, "studio/private.yaml"), "");
+      const snapshot = await scanCatalog(root);
+      expect(snapshot.assets.some((a) => a.name === "private")).toBe(false);
+      const [original] = snapshot.assets;
       expect(original.contentHash).toBe(original.manifest?.sha256);
       await writeFile(file, Buffer.alloc(original.bytes));
       const [changed] = (await scanCatalog(root)).assets;
