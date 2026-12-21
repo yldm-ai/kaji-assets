@@ -1,7 +1,7 @@
 import { ArrowLeft, Download, Undo2, Redo2, RotateCcw, HardDrive, Check } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useMessages } from "../i18n.ts";
-import { choice, tool, useWebTools } from "../webmcp.ts";
+import { useWebTools } from "../webmcp.ts";
 import type { Transform } from "./model.ts";
 
 export function useDraft<T>(id: string, initial: T, valid: (value: T) => boolean) {
@@ -81,6 +81,7 @@ export function useDraft<T>(id: string, initial: T, valid: (value: T) => boolean
     current,
     change,
     controls: {
+      draftId: id,
       undo,
       redo,
       hasUndo: past.length > 0,
@@ -135,54 +136,36 @@ export function EditorBar({
       return false;
     }
   }
-  useWebTools([
-    tool(
-      "draft",
-      "Check the active draft, undo and redo availability, and whether export is ready.",
-      {},
-      [],
-      () => ({
-        filename,
-        changed: controls.changed,
-        saved: controls.saved,
-        canUndo: controls.hasUndo,
-        canRedo: controls.hasRedo,
-        canExport: !disabled && state !== "busy",
-      }),
-      true,
-    ),
-    tool(
-      "history",
-      "Undo or redo the last manual or tool edit, or reset the active local draft. Reset can be undone. Use filename from kaji_draft.",
-      { filename: { type: "string" }, action: choice(["undo", "redo", "reset"]) },
-      ["filename", "action"],
-      ({ filename: target, action }) => {
-        if (target !== filename || !action) throw new Error("Check the active draft filename");
-        if (
-          action === "undo"
-            ? !controls.hasUndo
-            : action === "redo"
-              ? !controls.hasRedo
-              : !controls.changed
-        )
-          throw new Error("No edit to " + action);
-        controls[action]();
-        return { filename, action };
-      },
-    ),
-    tool(
-      "export",
-      "Start a browser download of the current draft as a separate file. Use filename from kaji_draft. Does not publish or overwrite game assets.",
-      { filename: { type: "string" } },
-      ["filename"],
-      async ({ filename: target }, signal) => {
-        if (target !== filename || disabled || state === "busy")
-          throw new Error("Check kaji_draft for the filename and export readiness");
-        if (!(await download(signal))) throw new Error("Export canceled or failed");
-        return { filename, downloadRequested: true };
-      },
-    ),
-  ]);
+  useWebTools({
+    draft: () => ({
+      draftId: controls.draftId,
+      filename,
+      changed: controls.changed,
+      saved: controls.saved,
+      canUndo: controls.hasUndo,
+      canRedo: controls.hasRedo,
+      canExport: !disabled && state !== "busy",
+    }),
+    history: ({ draftId, action }) => {
+      if (draftId !== controls.draftId || !action) throw new Error("Check the active draft ID");
+      if (
+        action === "undo"
+          ? !controls.hasUndo
+          : action === "redo"
+            ? !controls.hasRedo
+            : !controls.changed
+      )
+        throw new Error("No edit to " + action);
+      controls[action]();
+      return { filename, action };
+    },
+    export: async ({ draftId }, signal) => {
+      if (draftId !== controls.draftId || disabled || state === "busy")
+        throw new Error("Check kaji_draft for the draft ID and export readiness");
+      if (!(await download(signal))) throw new Error("Export canceled or failed");
+      return { filename, downloadRequested: true };
+    },
+  });
   return (
     <header className="edit-bar">
       <button className="icon" title={t.back} onClick={onClose}>

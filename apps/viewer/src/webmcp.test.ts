@@ -12,6 +12,7 @@ describe("WebMCP input boundaries", () => {
       index: numberField(0, 50, true),
     },
     ["id", "action"],
+    false,
     (input) => transformPatch(input),
   );
   it("turns degrees into radians without resetting unspecified coordinates", async () => {
@@ -19,6 +20,14 @@ describe("WebMCP input boundaries", () => {
       x: 0,
       yaw: Math.PI / 2,
     });
+  });
+  it("keeps inactive editor actions inaccessible", async () => {
+    const inactive = tool("edit_model", "Edit the open model", { id: { type: "string" } }, ["id"]);
+    expect(inactive.annotations.readOnlyHint).toBe(false);
+    expect(inactive.inputSchema.additionalProperties).toBe(false);
+    await expect(inactive.execute({ id: "studio/cast/06-Moon.glb" })).rejects.toThrow(
+      "Tool unavailable",
+    );
   });
   it("rejects invalid tool calls before they reach the editor", async () => {
     for (const patch of [
