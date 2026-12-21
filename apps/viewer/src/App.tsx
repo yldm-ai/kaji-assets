@@ -4,6 +4,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Download,
+  Languages,
   Mouse,
   PanelLeft,
   PanelRight,
@@ -11,6 +12,7 @@ import {
   X,
 } from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type Language, languages, messages, MessagesContext, useLanguage } from "./i18n.ts";
 import { assetUrl, fetchCatalog } from "./api.ts";
 import { type CategoryFilter, filterAssets, selectionIndex } from "./library.ts";
 import { ArtViewport } from "./components/ArtViewport.tsx";
@@ -25,6 +27,8 @@ type Panel = "library" | "details";
 const breakpoints = { library: 800, details: 1120 };
 
 export function App() {
+  const { language, changeLanguage } = useLanguage();
+  const t = messages[language];
   const [catalog, setCatalog] = useState<CatalogSnapshot | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -45,7 +49,7 @@ export function App() {
       const next = await fetchCatalog(signal);
       if (!signal?.aborted) setCatalog(next);
     } catch (err) {
-      if (!signal?.aborted) setError(err instanceof Error ? err.message : "Failed to load catalog");
+      if (!signal?.aborted) setError(err instanceof Error ? err.message : "");
     } finally {
       if (!signal?.aborted) setLoading(false);
     }
@@ -151,141 +155,157 @@ export function App() {
   const details = <Inspector key={selected?.id} asset={selected} />;
 
   return (
-    <div className="workspace">
-      <header className="appbar">
-        <div className="brand">
-          <Boxes className="mark" size={26} />
-          <span>Kaji Assets</span>
-          <button
-            className="icon"
-            title="Asset library"
-            aria-expanded={visible("library") || drawer === "library"}
-            onClick={() => toggle("library")}
-          >
-            <PanelLeft />
-          </button>
-        </div>
-        <div className="breadcrumb">
-          {selected && (
-            <>
-              <span className="capitalize">{selected.category}</span>
-              <ChevronRight />
-              <strong className="truncate">{filename}</strong>
-            </>
-          )}
-        </div>
-        {selected && (
-          <a
-            className="download"
-            title="Download original"
-            download={filename}
-            href={assetUrl(selected)}
-          >
-            <Download />
-            <span>Download</span>
-          </a>
-        )}
-        <button
-          className="icon"
-          title="Asset details"
-          aria-expanded={visible("details") || drawer === "details"}
-          onClick={() => toggle("details")}
-        >
-          <PanelRight />
-        </button>
-      </header>
-
-      <div className="workarea">
-        {visible("library") && library}
-        <main>
-          <div className="stage">
-            {error ? (
-              <div className="empty" role="alert">
-                {error}
-                <button onClick={() => void loadCatalog()}>Retry</button>
-              </div>
-            ) : !selected ? (
-              <div className="empty" role="status">
-                {loading ? (
-                  "Loading catalog…"
-                ) : (
-                  <>
-                    <SearchX size={28} />
-                    {catalog?.assets.length ? "No matching assets" : "No assets found"}
-                    {category !== "all" || query ? (
-                      <button onClick={resetFilters}>Clear filters</button>
-                    ) : (
-                      <button onClick={() => void loadCatalog()}>Rescan</button>
-                    )}
-                  </>
-                )}
-              </div>
-            ) : selected.kind === "glb" ? (
-              <Suspense fallback={<span>Initializing 3D viewport…</span>}>
-                <GlbViewport asset={selected} />
-              </Suspense>
-            ) : (
-              <ArtViewport key={selected.id} asset={selected} />
+    <MessagesContext.Provider value={t}>
+      <div className="workspace">
+        <header className="appbar">
+          <div className="brand">
+            <Boxes className="mark" size={26} />
+            <span>Kaji Assets</span>
+            <button
+              className="icon"
+              title={t.assetLibrary}
+              aria-expanded={visible("library") || drawer === "library"}
+              onClick={() => toggle("library")}
+            >
+              <PanelLeft />
+            </button>
+          </div>
+          <div className="breadcrumb">
+            {selected && (
+              <>
+                <span className="capitalize">{t[selected.category]}</span>
+                <ChevronRight />
+                <strong className="truncate">{filename}</strong>
+              </>
             )}
           </div>
-          {selected && (
-            <footer className="navigation">
-              <span className="gestures">
-                <Mouse />
-                {selected.kind === "glb"
-                  ? "Drag to orbit · Scroll to zoom · Right-drag to pan"
-                  : "Scroll to zoom · Drag to pan"}
-              </span>
-              <span className="touch-hint">
-                {selected.kind === "glb" ? "Drag to orbit · Pinch to zoom" : "Drag to pan"}
-              </span>
-              <button
-                className="icon"
-                title="Previous asset"
-                disabled={filtered.length < 2}
-                onClick={() => step(-1)}
-              >
-                <ChevronLeft />
-              </button>
-              <span className="position" aria-live="polite">
-                {index + 1} <span>/</span> {filtered.length}
-              </span>
-              <button
-                className="icon"
-                title="Next asset"
-                disabled={filtered.length < 2}
-                onClick={() => step(1)}
-              >
-                <ChevronRight />
-              </button>
-            </footer>
-          )}
-        </main>
-        {visible("details") && details}
-      </div>
-
-      <dialog
-        ref={dialog}
-        aria-label={drawer === "library" ? "Asset library" : "Asset details"}
-        className={drawer ?? ""}
-        onClose={() => setDrawer(null)}
-        onClick={(e) => {
-          if (e.target === e.currentTarget) e.currentTarget.close();
-        }}
-      >
-        {drawer && (
-          <>
-            <button
-              className="icon dismiss"
-              title="Close panel"
-              onClick={() => dialog.current?.close()}
+          <label className="language" title={t.language}>
+            <Languages />
+            <span>{languages[language]}</span>
+            <select
+              aria-label={t.language}
+              value={language}
+              onChange={(event) => changeLanguage(event.target.value as Language)}
             >
-              <X />
-            </button>
-            {drawer === "library" ? library : details}
-          </>
-        )}
-      </dialog>
-    </div>
+              {Object.entries(languages).map(([code, name]) => (
+                <option key={code} lang={code} value={code}>
+                  {name}
+                </option>
+              ))}
+            </select>
+          </label>
+          {selected && (
+            <a
+              className="download"
+              title={t.original}
+              download={filename}
+              href={assetUrl(selected)}
+            >
+              <Download />
+              <span>{t.download}</span>
+            </a>
+          )}
+          <button
+            className="icon"
+            title={t.details}
+            aria-expanded={visible("details") || drawer === "details"}
+            onClick={() => toggle("details")}
+          >
+            <PanelRight />
+          </button>
+        </header>
+
+        <div className="workarea">
+          {visible("library") && library}
+          <main>
+            <div className="stage">
+              {error !== null ? (
+                <div className="empty" role="alert">
+                  {t.loadFailed}
+                  {error && <small>{error}</small>}
+                  <button onClick={() => void loadCatalog()}>{t.retry}</button>
+                </div>
+              ) : !selected ? (
+                <div className="empty" role="status">
+                  {loading ? (
+                    t.loading
+                  ) : (
+                    <>
+                      <SearchX size={28} />
+                      {catalog?.assets.length ? t.noMatch : t.empty}
+                      {category !== "all" || query ? (
+                        <button onClick={resetFilters}>{t.clear}</button>
+                      ) : (
+                        <button onClick={() => void loadCatalog()}>{t.rescan}</button>
+                      )}
+                    </>
+                  )}
+                </div>
+              ) : selected.kind === "glb" ? (
+                <Suspense fallback={<span>{t.initializing}</span>}>
+                  <GlbViewport asset={selected} />
+                </Suspense>
+              ) : (
+                <ArtViewport key={selected.id} asset={selected} />
+              )}
+            </div>
+            {selected && (
+              <footer className="navigation">
+                <span className="gestures">
+                  <Mouse />
+                  {selected.kind === "glb" ? t.orbit : t.pan}
+                </span>
+                <span className="touch-hint">
+                  {selected.kind === "glb" ? t.touchOrbit : t.touchPan}
+                </span>
+                <button
+                  className="icon"
+                  title={t.previous}
+                  disabled={filtered.length < 2}
+                  onClick={() => step(-1)}
+                >
+                  <ChevronLeft />
+                </button>
+                <span className="position" aria-live="polite">
+                  {index + 1} <span>/</span> {filtered.length}
+                </span>
+                <button
+                  className="icon"
+                  title={t.next}
+                  disabled={filtered.length < 2}
+                  onClick={() => step(1)}
+                >
+                  <ChevronRight />
+                </button>
+              </footer>
+            )}
+          </main>
+          {visible("details") && details}
+        </div>
+
+        <dialog
+          ref={dialog}
+          aria-label={drawer === "library" ? t.assetLibrary : t.details}
+          className={drawer ?? ""}
+          onClose={() => setDrawer(null)}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) e.currentTarget.close();
+          }}
+        >
+          {drawer && (
+            <>
+              <button
+                className="icon dismiss"
+                title={t.close}
+                onClick={() => dialog.current?.close()}
+              >
+                <X />
+              </button>
+              {drawer === "library" ? library : details}
+            </>
+          )}
+        </dialog>
+      </div>
+    </MessagesContext.Provider>
   );
 }

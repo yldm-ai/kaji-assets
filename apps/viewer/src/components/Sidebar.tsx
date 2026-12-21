@@ -1,3 +1,4 @@
+import { useMessages } from "../i18n.ts";
 import type { AssetEntry, CatalogSnapshot } from "@kaji-assets/catalog/types";
 import { Box, LayoutGrid, List, RefreshCw, Search, X } from "lucide-react";
 import { type RefObject, useEffect, useRef } from "react";
@@ -48,6 +49,7 @@ export function Sidebar({
   onRefresh,
   onReset,
 }: SidebarProps) {
+  const t = useMessages();
   const current = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     current.current?.scrollIntoView({ block: "nearest" });
@@ -56,13 +58,13 @@ export function Sidebar({
   return (
     <aside className="library-panel">
       <div className="panel-heading">
-        <h2>Library</h2>
+        <h2>{t.library}</h2>
         <span className="count">{assets.length}</span>
         <div className="switcher">
-          <button title="Grid view" aria-pressed={!compact} onClick={() => setCompact(false)}>
+          <button title={t.tiles} aria-pressed={!compact} onClick={() => setCompact(false)}>
             <LayoutGrid />
           </button>
-          <button title="List view" aria-pressed={compact} onClick={() => setCompact(true)}>
+          <button title={t.list} aria-pressed={compact} onClick={() => setCompact(true)}>
             <List />
           </button>
         </div>
@@ -84,12 +86,12 @@ export function Sidebar({
               current.current.click();
             }
           }}
-          placeholder="Search assets…"
-          aria-label="Search assets"
+          placeholder={`${t.search}…`}
+          aria-label={t.search}
         />
         {query ? (
           <button
-            title="Clear search"
+            title={t.clearSearch}
             onClick={() => {
               onQueryChange("");
               search.current?.focus();
@@ -101,7 +103,7 @@ export function Sidebar({
           <kbd>/</kbd>
         )}
       </div>
-      <nav aria-label="Categories">
+      <nav aria-label={t.categories}>
         {(["all", "cast", "props", "build", "art"] as const).map((id) => {
           const count = id === "all" ? catalog?.assets.length : catalog?.counts[id];
           if (id === "build" && !count && category !== id) return null;
@@ -110,9 +112,9 @@ export function Sidebar({
               key={id}
               aria-pressed={category === id}
               onClick={() => onCategoryChange(id)}
-              title={`${count ?? 0} assets`}
+              title={t.assetCount(count ?? 0)}
             >
-              {id}
+              {t[id]}
             </button>
           );
         })}
@@ -120,8 +122,8 @@ export function Sidebar({
       <div className="results">
         {!assets.length ? (
           <div className="empty">
-            {loading ? "Scanning…" : "No results"}
-            {(query || category !== "all") && <button onClick={onReset}>Clear filters</button>}
+            {loading ? t.scanning : t.noResults}
+            {(query || category !== "all") && <button onClick={onReset}>{t.clear}</button>}
           </div>
         ) : (
           <ul className={compact ? "rows" : "tiles"}>
@@ -165,15 +167,10 @@ export function Sidebar({
       <footer>
         {catalog && (
           <span>
-            {catalog.assets.length} assets · {formatBytes(catalog.totalBytes)}
+            {t.assetCount(catalog.assets.length)} · {formatBytes(catalog.totalBytes)}
           </span>
         )}
-        <button
-          className="icon ml-auto"
-          title="Refresh catalog"
-          disabled={loading}
-          onClick={onRefresh}
-        >
+        <button className="icon ml-auto" title={t.refresh} disabled={loading} onClick={onRefresh}>
           <RefreshCw className={loading ? "animate-spin" : ""} />
         </button>
       </footer>

@@ -1,3 +1,4 @@
+import { useMessages } from "../i18n.ts";
 import type { AssetEntry } from "@kaji-assets/catalog/types";
 import {
   Box,
@@ -40,38 +41,40 @@ function Section({
 }
 
 function CopyValue({ value, label }: { value: string; label: string }) {
-  const [result, setResult] = useState("");
+  const t = useMessages();
+  const [result, setResult] = useState<"copied" | "copyFailed" | null>(null);
   useEffect(() => {
     if (!result) return;
-    const timer = window.setTimeout(() => setResult(""), 1800);
+    const timer = window.setTimeout(() => setResult(null), 1800);
     return () => window.clearTimeout(timer);
   }, [result]);
   async function copy() {
     try {
       await navigator.clipboard.writeText(value);
-      setResult("Copied");
+      setResult("copied");
     } catch {
-      setResult("Copy failed");
+      setResult("copyFailed");
     }
   }
   return (
-    <button className="copy-value" title={`Copy ${label}`} onClick={() => void copy()}>
+    <button className="copy-value" title={label} onClick={() => void copy()}>
       <span className="truncate" aria-live="polite">
-        {result || value}
+        {result ? t[result] : value}
       </span>
-      {result === "Copied" ? <Check className="text-success" /> : <Copy />}
+      {result === "copied" ? <Check className="text-success" /> : <Copy />}
     </button>
   );
 }
 
 export function Inspector({ asset }: { asset?: AssetEntry }) {
+  const t = useMessages();
   if (!asset) return null;
   const { manifest, glb } = asset;
   const registered = manifest?.registered && manifest.sizeMatches !== false;
   return (
     <aside className="details-panel">
       <div className="panel-heading">
-        <h2>Inspector</h2>
+        <h2>{t.inspector}</h2>
       </div>
       <div className="properties">
         <section className="identity">
@@ -80,47 +83,43 @@ export function Inspector({ asset }: { asset?: AssetEntry }) {
             {displayName(asset.name)}
             <span className="extension">{asset.relativePath.split(".").pop()}</span>
           </h3>
-          <CopyValue value={asset.relativePath} label="path" />
+          <CopyValue value={asset.relativePath} label={t.copyPath} />
           <dl>
-            <dt>Category</dt>
-            <dd className="capitalize">{asset.category}</dd>
-            <dt>File size</dt>
+            <dt>{t.category}</dt>
+            <dd className="capitalize">{t[asset.category]}</dd>
+            <dt>{t.fileSize}</dt>
             <dd>{formatBytes(asset.bytes)}</dd>
             {manifest && (
               <>
-                <dt title={manifest.key}>Manifest</dt>
+                <dt title={manifest.key}>{t.manifest}</dt>
                 <dd title={manifest.key}>
                   {registered ? <CheckCircle2 className="text-success" /> : <ShieldAlert />}
-                  {registered
-                    ? "Registered"
-                    : manifest.registered
-                      ? "Size mismatch"
-                      : "Unregistered"}
+                  {registered ? t.registered : manifest.registered ? t.mismatch : t.unregistered}
                 </dd>
               </>
             )}
           </dl>
-          {manifest?.sha256 && <CopyValue value={manifest.sha256} label="SHA-256" />}
+          {manifest?.sha256 && <CopyValue value={manifest.sha256} label={t.copyHash} />}
         </section>
         {glb && (
           <>
-            <Section title="Geometry" icon={<Triangle />}>
+            <Section title={t.geometry} icon={<Triangle />}>
               <dl>
-                <dt>Triangles</dt>
+                <dt>{t.triangles}</dt>
                 <dd>{formatNumber(glb.triangles)}</dd>
-                <dt>Vertices</dt>
+                <dt>{t.vertices}</dt>
                 <dd>{formatNumber(glb.vertices)}</dd>
-                <dt>Draw calls</dt>
+                <dt>{t.drawCalls}</dt>
                 <dd>{glb.drawCalls}</dd>
-                <dt>Textures</dt>
+                <dt>{t.textures}</dt>
                 <dd>{glb.imageCount}</dd>
-                <dt>Skins</dt>
+                <dt>{t.skins}</dt>
                 <dd>{glb.skinCount}</dd>
               </dl>
               {glb.bounds && (
                 <div className="bounds">
                   <div>
-                    Bounds <span>W × H × D</span>
+                    {t.bounds} <span>{t.dimensions}</span>
                   </div>
                   <strong>{glb.bounds.size.map((v) => v.toFixed(3)).join(" × ")} m</strong>
                   <span>
@@ -130,26 +129,26 @@ export function Inspector({ asset }: { asset?: AssetEntry }) {
               )}
             </Section>
             {!!glb.materials.length && (
-              <Section title="Materials" count={glb.materials.length} icon={<Layers />}>
+              <Section title={t.materials} count={glb.materials.length} icon={<Layers />}>
                 {glb.materials.map((m, i) => (
                   <div className="material" key={i}>
                     {m.name}
                     <div className="tags">
                       {[
-                        m.hasBaseColorTexture && "Albedo",
-                        m.hasNormalTexture && "Normal",
+                        m.hasBaseColorTexture && t.albedo,
+                        m.hasNormalTexture && t.normal,
                         m.hasMetallicRoughnessTexture && "ORM",
-                        m.hasEmissive && "Emissive",
-                        m.unlit && "Unlit",
-                        m.doubleSided && "2-Sided",
-                      ].map((t) => t && <span key={t}>{t}</span>)}
+                        m.hasEmissive && t.emissive,
+                        m.unlit && t.unlit,
+                        m.doubleSided && t.doubleSided,
+                      ].map((tag) => tag && <span key={tag}>{tag}</span>)}
                     </div>
                   </div>
                 ))}
               </Section>
             )}
             {!!glb.nodeNames.length && (
-              <Section title="Nodes" count={glb.nodeNames.length} icon={<Network />}>
+              <Section title={t.nodes} count={glb.nodeNames.length} icon={<Network />}>
                 <div className="tags">
                   {glb.nodeNames.map((name, i) => (
                     <span key={i}>{name}</span>
@@ -159,7 +158,8 @@ export function Inspector({ asset }: { asset?: AssetEntry }) {
             )}
             {glb.generator && (
               <section className="generator">
-                Generator<div>{glb.generator}</div>
+                {t.generator}
+                <div>{glb.generator}</div>
               </section>
             )}
           </>
