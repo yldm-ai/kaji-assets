@@ -1,97 +1,80 @@
 import type { AssetEntry } from "@kaji-assets/catalog/types";
-import { Grid2x2, RotateCcw, ZoomIn, ZoomOut } from "lucide-react";
-import { useState } from "react";
+import { Grid2x2, Minus, Plus, Scan } from "lucide-react";
+import { useRef, useState } from "react";
 import { assetUrl } from "../api.ts";
 
-interface ArtViewportProps {
-  asset: AssetEntry;
-}
-
-export function ArtViewport({ asset }: ArtViewportProps) {
+export function ArtViewport({ asset }: { asset: AssetEntry }) {
   const [zoom, setZoom] = useState(1);
   const [checker, setChecker] = useState(true);
-  const [dimensions, setDimensions] = useState<{ w: number; h: number } | null>(null);
+  const [dimensions, setDimensions] = useState("");
+  const [failed, setFailed] = useState(false);
+  const [offset, setOffset] = useState({ x: 0, y: 0 });
+  const drag = useRef<{ x: number; y: number; id: number } | null>(null);
+  const scale = (delta: number) => {
+    const next = Math.min(6, Math.max(0.25, zoom + delta));
+    setZoom(next);
+    if (next <= 1) setOffset({ x: 0, y: 0 });
+  };
 
+  if (failed) return <p role="alert">Failed to load {asset.name}</p>;
   return (
-    <div className="relative flex h-full w-full flex-col bg-canvas">
-      <div className="absolute top-3 right-3 z-10 flex items-center gap-1 rounded-lg border border-hairline bg-surface-1/90 p-1 backdrop-blur-md">
-        <button
-          type="button"
-          onClick={() => setZoom((z) => Math.max(0.25, +(z - 0.25).toFixed(2)))}
-          title="Zoom out"
-          className="flex h-6 w-6 items-center justify-center rounded-md text-ink-subtle hover:bg-surface-3 hover:text-ink"
-        >
-          <ZoomOut className="h-3.5 w-3.5" />
-        </button>
-        <span className="min-w-10 text-center font-mono text-[11px] text-ink-muted tabular-nums">
-          {Math.round(zoom * 100)}%
-        </span>
-        <button
-          type="button"
-          onClick={() => setZoom((z) => Math.min(4, +(z + 0.25).toFixed(2)))}
-          title="Zoom in"
-          className="flex h-6 w-6 items-center justify-center rounded-md text-ink-subtle hover:bg-surface-3 hover:text-ink"
-        >
-          <ZoomIn className="h-3.5 w-3.5" />
-        </button>
-        <button
-          type="button"
-          onClick={() => setZoom(1)}
-          title="Reset zoom"
-          className="flex h-6 w-6 items-center justify-center rounded-md text-ink-subtle hover:bg-surface-3 hover:text-ink"
-        >
-          <RotateCcw className="h-3.5 w-3.5" />
-        </button>
-        <div className="mx-0.5 h-3.5 w-px bg-hairline" />
-        <button
-          type="button"
-          onClick={() => setChecker((v) => !v)}
-          title="Toggle transparency grid"
-          className={`flex h-6 w-6 items-center justify-center rounded-md transition-colors ${
-            checker ? "bg-surface-3 text-ink" : "text-ink-subtle hover:bg-surface-3 hover:text-ink"
-          }`}
-        >
-          <Grid2x2 className="h-3.5 w-3.5" />
-        </button>
-      </div>
-
-      <div className="flex flex-1 items-center justify-center overflow-auto p-8">
-        <div
-          className="rounded-lg border border-hairline p-4"
-          style={
-            checker
-              ? {
-                  backgroundImage:
-                    "linear-gradient(45deg, #16181d 25%, transparent 25%), linear-gradient(-45deg, #16181d 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #16181d 75%), linear-gradient(-45deg, transparent 75%, #16181d 75%)",
-                  backgroundSize: "20px 20px",
-                  backgroundPosition: "0 0, 0 10px, 10px -10px, -10px 0px",
-                  backgroundColor: "#0e1014",
-                }
-              : { backgroundColor: "#0f1011" }
+    <div className="art-view">
+      <div
+        className="art-canvas"
+        onWheel={(e) => scale(e.deltaY > 0 ? -0.25 : 0.25)}
+        onPointerDown={(e) => {
+          if (!e.isPrimary) return;
+          e.currentTarget.setPointerCapture(e.pointerId);
+          drag.current = { x: e.clientX - offset.x, y: e.clientY - offset.y, id: e.pointerId };
+        }}
+        onPointerMove={(e) => {
+          const start = drag.current;
+          if (!start || start.id !== e.pointerId) return;
+          setOffset({ x: e.clientX - start.x, y: e.clientY - start.y });
+        }}
+        onLostPointerCapture={() => {
+          drag.current = null;
+        }}
+      >
+        <img
+          src={assetUrl(asset)}
+          alt={asset.name}
+          draggable={false}
+          onError={() => setFailed(true)}
+          onLoad={(e) =>
+            setDimensions(`${e.currentTarget.naturalWidth} × ${e.currentTarget.naturalHeight} px`)
           }
-        >
-          <img
-            key={asset.id}
-            src={assetUrl(asset)}
-            alt={asset.name}
-            onLoad={(e) => {
-              const img = e.currentTarget;
-              setDimensions({ w: img.naturalWidth, h: img.naturalHeight });
-            }}
-            style={{
-              transform: `scale(${zoom})`,
-              transformOrigin: "center",
-            }}
-            className="max-h-[70vh] max-w-[65vw] object-contain transition-transform duration-150"
-          />
-        </div>
+          className={checker ? "checker" : ""}
+          style={{ transform: `translate(${offset.x}px,${offset.y}px) scale(${zoom})` }}
+        />
       </div>
-
-      {dimensions && (
-        <div className="pointer-events-none absolute bottom-3 left-3 rounded-md border border-hairline bg-surface-1/85 px-2.5 py-1 font-mono text-[10.5px] text-ink-subtle backdrop-blur-md tabular-nums">
-          {dimensions.w} × {dimensions.h} px
-        </div>
-      )}
+      <span className="dimensions">{dimensions}</span>
+      <div className="tools">
+        <button title="Zoom out" disabled={zoom <= 0.25} onClick={() => scale(-0.25)}>
+          <Minus />
+        </button>
+        <span>{Math.round(zoom * 100)}%</span>
+        <button title="Zoom in" disabled={zoom >= 6} onClick={() => scale(0.25)}>
+          <Plus />
+        </button>
+        <i />
+        <button
+          title="Fit image"
+          onClick={() => {
+            setZoom(1);
+            setOffset({ x: 0, y: 0 });
+          }}
+        >
+          <Scan />
+        </button>
+        <button
+          title="Transparency grid"
+          aria-pressed={checker}
+          onClick={() => setChecker(!checker)}
+        >
+          <Grid2x2 />
+        </button>
+      </div>
     </div>
   );
 }
