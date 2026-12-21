@@ -47,6 +47,14 @@ pnpm dev
 
 Opens at `http://127.0.0.1:4173`. Switch between Sources and Runtime to inspect the source assets and the files embedded by Kaji. Runtime includes models, illustrations, the wordmark, floor layouts and the scene document. Compare a source mesh with its runtime counterpart, or open Maps to explore the office and Skyport. Local rebuilds under `build/studio/models/` remain available in the Build category.
 
+### Character playback
+
+Use the playback bar to select a clip, pause, scrub, change speed, toggle looping or return to the rest pose. Source characters play their embedded Idle clip. Choose Game actions to switch to the matching rigged runtime character and preview idle, walk, run, jump, sit down, seated, stand up, typing, wave, present and drink. Movement stays in place. Imported GLBs use their embedded clips. Comparisons have independent players. Playback leaves the original file and editor drafts untouched.
+
+Call `kaji_animation` with an open preview's asset ID to list clips. Pass a returned `clip` ID with `playing: true` to play it. Set `time` in seconds, `loop`, `speed` (0.25–2) or `reset: true` to restore the rest pose.
+
+The bundled samples in `studio/actions.json` come from Kaji's Studio pose functions. Run `python3 studio/export_actions.py /path/to/kaji` to resample after changing game poses. The exporter uses a temporary Go test overlay and requires a working Kaji build environment. The viewer itself needs no game checkout.
+
 ### Editing and transfer
 
 Edit a GLB to adjust transforms, materials, textures, individual vertices, UVs and skin weights. Bind a two-bone rig to an unskinned mesh or use existing bones. Add rotation keys on named animation tracks, scrub the timeline, play the clip and export a GLB. Raster tools support drawing, erasing, cropping and resizing. SVG is preview-only. On office maps, select and move furniture, drag out walls, add doors and windows, and create named floor variants for the five game floors. Room positions vary by floor, while partitions and furniture are shared. Game-controlled placements stay locked.

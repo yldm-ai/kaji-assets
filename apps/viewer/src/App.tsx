@@ -227,13 +227,21 @@ function TextPreview({ asset }: { asset: AssetEntry }) {
   );
 }
 
-function Preview({ asset, link }: { asset: AssetEntry; link?: CameraLink }) {
+function Preview({
+  asset,
+  link,
+  onGame,
+}: {
+  asset: AssetEntry;
+  link?: CameraLink;
+  onGame?: () => void;
+}) {
   const { initializing } = useMessages();
   return (
     <div className="preview">
       {asset.kind === "glb" ? (
         <Suspense fallback={<span>{initializing}</span>}>
-          <GlbViewport asset={asset} link={link} />
+          <GlbViewport asset={asset} link={link} onGame={onGame} />
         </Suspense>
       ) : asset.kind === "text" ? (
         <TextPreview key={asset.contentHash ?? asset.id} asset={asset} />
@@ -411,6 +419,12 @@ export function App() {
     selected &&
     (reference.id === activeId ? comparisonFor(selected, catalog?.assets ?? []) : reference);
   const [linked, setLinked] = useState(true);
+  const runtimeActor =
+    !other && selected?.category === "cast"
+      ? catalog?.assets.find(
+          (a) => a.category === "runtime" && a.kind === "glb" && a.name === selected.name,
+        )
+      : undefined;
   const bothModels = selected?.kind === "glb" && other?.kind === "glb";
   const link = useMemo<CameraLink | undefined>(
     () => (bothModels && linked ? { listeners: new Set() } : undefined),
@@ -1016,7 +1030,19 @@ export function App() {
                           </button>
                         </div>
                       )}
-                      <Preview asset={selected} link={link} />
+                      <Preview
+                        asset={selected}
+                        link={link}
+                        onGame={
+                          runtimeActor
+                            ? () => {
+                                resetFilters();
+                                setRuntime(true);
+                                setSelectedId(runtimeActor.id);
+                              }
+                            : undefined
+                        }
+                      />
                     </section>
                     {other && (
                       <section className="pane">

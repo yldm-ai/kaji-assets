@@ -1,3 +1,5 @@
+import { MotionBar } from "./MotionBar.tsx";
+import { MotionPlayer } from "./motion.ts";
 import { checkFields, useWebTools, type ViewportInput } from "../webmcp.ts";
 import { useMessages } from "../i18n.ts";
 import type { AssetEntry } from "@kaji-assets/catalog/types";
@@ -209,6 +211,7 @@ export interface CameraLink {
   listeners: Set<(pose: CameraPose) => void>;
 }
 interface GlbViewportProps {
+  onGame?: () => void;
   edit?: ModelEdit;
   onSource?: (bytes: ArrayBuffer, surfaces: Surface[], nodes: Joint[]) => void;
   link?: CameraLink;
@@ -239,7 +242,7 @@ interface SceneHandle {
   setBackdrop: (mode: BackdropMode) => void;
 }
 
-export function GlbViewport({ asset, link, edit, onSource }: GlbViewportProps) {
+export function GlbViewport({ asset, link, edit, onSource, onGame }: GlbViewportProps) {
   const t = useMessages();
   const hostRef = useRef<HTMLDivElement>(null);
   const handleRef = useRef<SceneHandle | null>(null);
@@ -269,6 +272,11 @@ export function GlbViewport({ asset, link, edit, onSource }: GlbViewportProps) {
   const backdropRef = useRef(backdrop);
   backdropRef.current = backdrop;
 
+  const motion = useRef<MotionPlayer | null>(null);
+  const [player, setPlayer] = useState<MotionPlayer | null>(null);
+  const previous = useRef<{ id: string; state: ReturnType<MotionPlayer["state"]> } | undefined>(
+    undefined,
+  );
   const latestEdit = useRef(edit);
   latestEdit.current = edit;
   const applyEdit = useRef<((value: ModelEdit) => void) | null>(null);
@@ -285,7 +293,15 @@ export function GlbViewport({ asset, link, edit, onSource }: GlbViewportProps) {
 
   useWebTools(
     {
+      animation: ({ id, ...input }) => {
+        const current = motion.current;
+        if (!current || current.id !== id)
+          throw new Error("Open the model preview and wait for readiness");
+        if (!Object.keys(input).length) return current.state();
+        return current.change(input);
+      },
       view_state: () => ({
+        animation: motion.current?.state(),
         id: asset.id,
         ready: !status && !error && handleRef.current?.pose().id === asset.id,
         error: error?.kind,
@@ -456,9 +472,10 @@ export function GlbViewport({ asset, link, edit, onSource }: GlbViewportProps) {
 
     const scheduler = createRenderScheduler({
       onFrame: () => {
+        const animating = !document.hidden && motion.current?.tick(performance.now());
         const moved = controls.update();
         renderer.render(scene, camera);
-        return moved;
+        return moved || !!animating;
       },
     });
 
@@ -504,6 +521,7 @@ export function GlbViewport({ asset, link, edit, onSource }: GlbViewportProps) {
       scheduler.request(4);
     };
     const onVisibilityChange = () => {
+      motion.current?.suspend();
       scheduler.setContinuous(autoRotateRef.current && !document.hidden);
       if (!document.hidden) {
         scheduler.request(2);
@@ -705,6 +723,7 @@ export function GlbViewport({ asset, link, edit, onSource }: GlbViewportProps) {
     let releaseEdit: (() => void) | undefined;
 
     setError(null);
+    setPlayer(null);
     handleRef.current?.clearModel();
     const cached = getCachedBuffer(modelUrl);
     setStatus(
@@ -756,7 +775,28 @@ export function GlbViewport({ asset, link, edit, onSource }: GlbViewportProps) {
           };
           applyEdit.current(value);
           onSource(buffer, materials.surfaces, materials.nodes);
-        } else handleRef.current?.setModel(gltf.scene, asset.id);
+        } else {
+          const frame = new THREE.Group();
+          frame.add(gltf.scene);
+          handleRef.current?.setModel(frame, asset.id);
+          const next = new MotionPlayer(asset.id, gltf.scene, gltf.animations, () =>
+            handleRef.current?.redraw(),
+          );
+          motion.current = next;
+          if (next.clips.length) {
+            const saved = previous.current?.id === asset.id ? previous.current.state : undefined;
+            if (saved?.clip && next.clips.some((c) => c.id === saved.clip)) {
+              const duration = next.clips.find((c) => c.id === saved.clip)!.duration;
+              next.change({ ...saved, time: Math.min(duration, saved.time), reset: saved.rest });
+            } else if (
+              !window.matchMedia("(prefers-reduced-motion: reduce)").matches &&
+              (asset.category === "cast" || next.clips[0].game)
+            ) {
+              next.change({ playing: true });
+            }
+            setPlayer(next);
+          }
+        }
         if (!cached) setCachedBuffer(modelUrl, buffer);
         setStatus(null);
       } catch (err) {
@@ -774,6 +814,11 @@ export function GlbViewport({ asset, link, edit, onSource }: GlbViewportProps) {
 
     return () => {
       cancelled = true;
+      if (motion.current) {
+        previous.current = { id: asset.id, state: motion.current.state() };
+        motion.current.dispose();
+        motion.current = null;
+      }
       releaseEdit?.();
       applyEdit.current = null;
       controller.abort();
@@ -806,158 +851,167 @@ export function GlbViewport({ asset, link, edit, onSource }: GlbViewportProps) {
       : null;
 
   return (
-    <div className="relative flex h-full w-full flex-col bg-canvas">
-      <div ref={hostRef} className="h-full w-full" />
+    <div className="motion-container relative flex h-full w-full flex-col bg-canvas">
+      <div className="relative flex-1 min-h-0">
+        <div ref={hostRef} className="h-full w-full" />
 
-      <div className="viewport-top">
-        <div className="camera">
-          <label>
-            <Box />
-            <select
-              aria-label={t.camera}
-              value={autoRotate ? "custom" : view}
-              onChange={(e) => {
+        <div className="viewport-top">
+          <div className="camera">
+            <label>
+              <Box />
+              <select
+                aria-label={t.camera}
+                value={autoRotate ? "custom" : view}
+                onChange={(e) => {
+                  setAutoRotate(false);
+                  handleRef.current?.applyPreset(e.target.value as CameraPreset);
+                }}
+              >
+                <option disabled value="custom">
+                  {t.custom}
+                </option>
+                <option value="iso">{t.iso}</option>
+                <option value="front">{t.front}</option>
+                <option value="back">{t.back}</option>
+                <option value="left">{t.left}</option>
+                <option value="right">{t.right}</option>
+                <option value="top">{t.top}</option>
+              </select>
+              <ChevronDown />
+            </label>
+            <button
+              title={t.reset}
+              onClick={() => {
                 setAutoRotate(false);
-                handleRef.current?.applyPreset(e.target.value as CameraPreset);
+                handleRef.current?.applyPreset("iso");
               }}
             >
-              <option disabled value="custom">
-                {t.custom}
-              </option>
-              <option value="iso">{t.iso}</option>
-              <option value="front">{t.front}</option>
-              <option value="back">{t.back}</option>
-              <option value="left">{t.left}</option>
-              <option value="right">{t.right}</option>
-              <option value="top">{t.top}</option>
-            </select>
-            <ChevronDown />
-          </label>
+              <RotateCcw />
+            </button>
+          </div>
+          <div className="swatches">
+            {(["dark", "neutral", "light"] as const).map((mode) => (
+              <button
+                key={mode}
+                title={t[mode]}
+                aria-pressed={backdrop === mode}
+                onClick={() => setBackdrop(mode)}
+              >
+                <span
+                  style={{ backgroundColor: "#" + BACKDROPS[mode].toString(16).padStart(6, "0") }}
+                />
+              </button>
+            ))}
+          </div>
+        </div>
+        {previewAvailable && (
           <button
-            title={t.reset}
+            className="quality"
+            onClick={() => setQuality(quality === "full" ? "preview" : "full")}
+            title={
+              quality === "preview"
+                ? t.loadFull + " (" + formatBytes(asset.bytes) + ")"
+                : t.loadFast + " (" + formatBytes(asset.previewBytes ?? asset.bytes) + ")"
+            }
+          >
+            <Sparkles />
+            {effectiveQuality === "preview" ? t.fast : t.full} · {formatBytes(expectedBytes)}
+          </button>
+        )}
+        <div className="tools model-tools">
+          <button
+            title={t.wireframe}
+            aria-pressed={wireframe}
+            onClick={() => setWireframeState(!wireframe)}
+          >
+            <Triangle />
+            {t.wire}
+          </button>
+          <button title={t.floor} aria-pressed={showGrid} onClick={() => setShowGrid(!showGrid)}>
+            <Grid3x3 />
+            {t.grid}
+          </button>
+          <button
+            title={t.axisColors}
+            aria-pressed={showAxes}
+            onClick={() => setShowAxes(!showAxes)}
+          >
+            <Axis3d />
+            {t.axes}
+          </button>
+          <i />
+          <button
+            title={t.turntable}
+            aria-pressed={autoRotate}
             onClick={() => {
-              setAutoRotate(false);
-              handleRef.current?.applyPreset("iso");
+              setView("custom");
+              setAutoRotate(!autoRotate);
             }}
           >
-            <RotateCcw />
+            <RotateCw />
+            {t.spin}
           </button>
         </div>
-        <div className="swatches">
-          {(["dark", "neutral", "light"] as const).map((mode) => (
-            <button
-              key={mode}
-              title={t[mode]}
-              aria-pressed={backdrop === mode}
-              onClick={() => setBackdrop(mode)}
-            >
-              <span
-                style={{ backgroundColor: "#" + BACKDROPS[mode].toString(16).padStart(6, "0") }}
-              />
-            </button>
-          ))}
-        </div>
-      </div>
-      {previewAvailable && (
-        <button
-          className="quality"
-          onClick={() => setQuality(quality === "full" ? "preview" : "full")}
-          title={
-            quality === "preview"
-              ? t.loadFull + " (" + formatBytes(asset.bytes) + ")"
-              : t.loadFast + " (" + formatBytes(asset.previewBytes ?? asset.bytes) + ")"
-          }
-        >
-          <Sparkles />
-          {effectiveQuality === "preview" ? t.fast : t.full} · {formatBytes(expectedBytes)}
-        </button>
-      )}
-      <div className="tools model-tools">
-        <button
-          title={t.wireframe}
-          aria-pressed={wireframe}
-          onClick={() => setWireframeState(!wireframe)}
-        >
-          <Triangle />
-          {t.wire}
-        </button>
-        <button title={t.floor} aria-pressed={showGrid} onClick={() => setShowGrid(!showGrid)}>
-          <Grid3x3 />
-          {t.grid}
-        </button>
-        <button title={t.axisColors} aria-pressed={showAxes} onClick={() => setShowAxes(!showAxes)}>
-          <Axis3d />
-          {t.axes}
-        </button>
-        <i />
-        <button
-          title={t.turntable}
-          aria-pressed={autoRotate}
-          onClick={() => {
-            setView("custom");
-            setAutoRotate(!autoRotate);
-          }}
-        >
-          <RotateCw />
-          {t.spin}
-        </button>
-      </div>
 
-      {/* Loading overlay */}
-      {status && (
-        <div
-          role="status"
-          className="pointer-events-none absolute inset-0 flex items-center justify-center bg-canvas/45 backdrop-blur-[2px]"
-        >
-          <div className="w-60 rounded-lg border border-hairline bg-surface-1 p-3.5">
-            <div className="mb-2 flex items-center justify-between gap-2 text-[11.5px]">
-              <span className="truncate font-medium text-ink">{asset.name}</span>
-              <span className="shrink-0 font-mono text-ink-subtle tabular-nums">
-                {status.phase === "decoding"
-                  ? t.decoding
-                  : pct !== null
-                    ? `${pct}%`
-                    : formatBytes(status.loaded)}
-              </span>
-            </div>
-            <div className="h-1 w-full overflow-hidden rounded-full bg-surface-3">
-              <div
-                className="h-full bg-primary transition-[width] duration-150"
-                style={{ width: `${status.phase === "decoding" ? 100 : (pct ?? 15)}%` }}
-              />
-            </div>
-            <div className="mt-1.5 flex items-center justify-between font-mono text-[10.5px] text-ink-tertiary tabular-nums">
-              <span>{effectiveQuality === "preview" ? t.preview : t.source}</span>
-              <span>
-                {formatBytes(status.loaded)} / {formatBytes(status.total)}
-              </span>
+        {/* Loading overlay */}
+        {status && (
+          <div
+            role="status"
+            className="pointer-events-none absolute inset-0 flex items-center justify-center bg-canvas/45 backdrop-blur-[2px]"
+          >
+            <div className="w-60 rounded-lg border border-hairline bg-surface-1 p-3.5">
+              <div className="mb-2 flex items-center justify-between gap-2 text-[11.5px]">
+                <span className="truncate font-medium text-ink">{asset.name}</span>
+                <span className="shrink-0 font-mono text-ink-subtle tabular-nums">
+                  {status.phase === "decoding"
+                    ? t.decoding
+                    : pct !== null
+                      ? `${pct}%`
+                      : formatBytes(status.loaded)}
+                </span>
+              </div>
+              <div className="h-1 w-full overflow-hidden rounded-full bg-surface-3">
+                <div
+                  className="h-full bg-primary transition-[width] duration-150"
+                  style={{ width: `${status.phase === "decoding" ? 100 : (pct ?? 15)}%` }}
+                />
+              </div>
+              <div className="mt-1.5 flex items-center justify-between font-mono text-[10.5px] text-ink-tertiary tabular-nums">
+                <span>{effectiveQuality === "preview" ? t.preview : t.source}</span>
+                <span>
+                  {formatBytes(status.loaded)} / {formatBytes(status.total)}
+                </span>
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        )}
 
-      {/* Error overlay */}
-      {error && (
-        <div
-          role="alert"
-          className="pointer-events-none absolute inset-0 flex items-center justify-center p-6"
-        >
-          <div className="preview-error pointer-events-auto max-w-md rounded-lg border border-hairline-strong bg-surface-1">
-            <div className="mb-1 font-medium text-ink">{t.modelFailed}</div>
-            <small>{error.kind === "webgl" ? t.webgl : error.detail}</small>
-            <button
-              onClick={() => {
-                if (error.kind === "webgl") recreateContext((n) => n + 1);
-                else {
-                  reloadNext.current = true;
-                  retry((n) => n + 1);
-                }
-              }}
-            >
-              {t.retry}
-            </button>
+        {/* Error overlay */}
+        {error && (
+          <div
+            role="alert"
+            className="pointer-events-none absolute inset-0 flex items-center justify-center p-6"
+          >
+            <div className="preview-error pointer-events-auto max-w-md rounded-lg border border-hairline-strong bg-surface-1">
+              <div className="mb-1 font-medium text-ink">{t.modelFailed}</div>
+              <small>{error.kind === "webgl" ? t.webgl : error.detail}</small>
+              <button
+                onClick={() => {
+                  if (error.kind === "webgl") recreateContext((n) => n + 1);
+                  else {
+                    reloadNext.current = true;
+                    retry((n) => n + 1);
+                  }
+                }}
+              >
+                {t.retry}
+              </button>
+            </div>
           </div>
-        </div>
+        )}
+      </div>
+      {player && player.id === asset.id && !error && !status && (
+        <MotionBar player={player} onGame={onGame} />
       )}
     </div>
   );

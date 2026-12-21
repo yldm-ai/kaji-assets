@@ -1659,3 +1659,122 @@ dialog.transfer[open] {
 dialog.transfer[open] {
   overflow: auto;
 }
+
+.motion-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border-top: 1px solid var(--line);
+  padding: 10px clamp(10px, 2cqw, 22px);
+  color: var(--muted);
+  background: var(--panel);
+  font-size: 12px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  flex: none;
+}
+.motion-bar button,
+.motion-bar select {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 34px;
+  min-width: 34px;
+  border-radius: 7px;
+}
+.motion-bar select {
+  padding: 0 6px;
+  background: var(--raised);
+  border: 1px solid var(--edge);
+}
+.motion-clip {
+  width: clamp(98px, 20cqw, 178px);
+  text-overflow: ellipsis;
+}
+.motion-bar svg {
+  width: 16px;
+  height: 16px;
+}
+.motion-bar button:hover:not(:disabled),
+.motion-bar select:hover {
+  background-color: var(--edge);
+  color: white;
+}
+.motion-bar button:disabled {
+  opacity: 0.45;
+}
+.motion-bar button[aria-pressed="true"],
+.motion-bar .motion-game {
+  color: var(--accent);
+}
+.motion-bar .motion-game {
+  white-space: nowrap;
+  padding: 0 4px;
+}
+.motion-bar .motion-play {
+  background: var(--color-primary);
+  color: white;
+}
+.motion-bar .motion-play:hover:not(:disabled) {
+  background: var(--accent);
+}
+.motion-track {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: 1;
+  min-width: 0;
+  max-width: 600px;
+  padding: 0 6px;
+}
+.motion-track input {
+  min-width: 0;
+  width: 100%;
+  height: 28px;
+  cursor: pointer;
+  accent-color: var(--accent);
+}
+.motion-track span {
+  white-space: nowrap;
+  color: var(--dim);
+  font-size: 11px;
+}
+.motion-container {
+  container-type: inline-size;
+}
+@container (max-width:660px) {
+  .motion-bar {
+    flex-wrap: wrap;
+    gap: 4px;
+    padding: 6px 10px;
+  }
+  .motion-track {
+    order: 1;
+    flex-basis: 100%;
+    padding: 0;
+    max-width: none;
+  }
+  .motion-clip {
+    flex: 1;
+    width: 60px;
+    min-width: 56px;
+  }
+  .motion-bar button,
+  .motion-bar select {
+    height: 36px;
+  }
+}
+@container (max-width:370px) {
+  .motion-bar {
+    gap: 2px;
+    padding-inline: 5px;
+  }
+  .motion-bar .motion-game svg {
+    display: none;
+  }
+  .motion-bar select {
+    padding-inline: 2px;
+  }
+}
