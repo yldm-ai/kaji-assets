@@ -1,0 +1,185 @@
+# Shared VRM 1.0 Humanoid -> Kaji Studio 13-joint (CAST_JOINTS) remap and role calibration.
+# Authoritative references:
+#   - studio/SPEC.md (sections 2.2 and 2.4)
+#   - studio/models/cast_bones.py (CAST_JOINTS and map_bone_to_kaji)
+#   - studio/models/rig/<role>.py (TOP, SOLE, SHOULDER, JOINTS)
+version: 1
+target_skeleton: kaji-13
+root: coat
+
+coordinate_frame:
+  up: "+Y"
+  forward: "+Z"
+  kaji_left_axis: "-X"
+  kaji_right_axis: "+X"
+  vrm_anatomical_left_axis: "+X"
+  vrm_anatomical_right_axis: "-X"
+
+# Exact 13-joint hierarchy expected by kaji/pose.go and studio/models/rig/*.py.
+joints:
+  coat: null
+  legL: coat
+  bootL: legL
+  legR: coat
+  bootR: legR
+  armL: coat
+  cuffL: armL
+  armR: coat
+  cuffR: armR
+  head: coat
+  mantle: coat
+  sashL: coat
+  sashR: coat
+
+# VRM 1.0 humanoid bone -> Kaji CAST_JOINTS mapping.
+# Note: VRM anatomical Left sits at +X (Kaji viewer-right: armR/cuffR/legR/bootR),
+# and VRM anatomical Right sits at -X (Kaji viewer-left: armL/cuffL/legL/bootL).
+# Matches studio/models/cast_bones.py:map_bone_to_kaji().
+remap:
+  # Torso & root -> coat
+  hips: coat
+  spine: coat
+  chest: coat
+  upperChest: coat
+
+  # Head & face -> head
+  neck: head
+  head: head
+  jaw: head
+  leftEye: head
+  rightEye: head
+
+  # VRM anatomical Left (+X) -> Kaji viewer-right (R)
+  leftShoulder: armR
+  leftUpperArm: armR
+  leftLowerArm: cuffR
+  leftHand: cuffR
+  leftThumbMetacarpal: cuffR
+  leftThumbProximal: cuffR
+  leftThumbDistal: cuffR
+  leftIndexProximal: cuffR
+  leftIndexIntermediate: cuffR
+  leftIndexDistal: cuffR
+  leftMiddleProximal: cuffR
+  leftMiddleIntermediate: cuffR
+  leftMiddleDistal: cuffR
+  leftRingProximal: cuffR
+  leftRingIntermediate: cuffR
+  leftRingDistal: cuffR
+  leftLittleProximal: cuffR
+  leftLittleIntermediate: cuffR
+  leftLittleDistal: cuffR
+  leftUpperLeg: legR
+  leftLowerLeg: bootR
+  leftFoot: bootR
+  leftToes: bootR
+
+  # VRM anatomical Right (-X) -> Kaji viewer-left (L)
+  rightShoulder: armL
+  rightUpperArm: armL
+  rightLowerArm: cuffL
+  rightHand: cuffL
+  rightThumbMetacarpal: cuffL
+  rightThumbProximal: cuffL
+  rightThumbDistal: cuffL
+  rightIndexProximal: cuffL
+  rightIndexIntermediate: cuffL
+  rightIndexDistal: cuffL
+  rightMiddleProximal: cuffL
+  rightMiddleIntermediate: cuffL
+  rightMiddleDistal: cuffL
+  rightRingProximal: cuffL
+  rightRingIntermediate: cuffL
+  rightRingDistal: cuffL
+  rightLittleProximal: cuffL
+  rightLittleIntermediate: cuffL
+  rightLittleDistal: cuffL
+  rightUpperLeg: legL
+  rightLowerLeg: bootL
+  rightFoot: bootL
+  rightToes: bootL
+
+# Secondary spring-bone prefix patterns folded by chibi.py / cast_bones.py.
+secondary_chains:
+  head:
+    - HairFront*
+    - Fringe*
+    - Ahoge*
+    - HairSide*
+  mantle:
+    - HairBack*
+    - Cape*
+    - Mantle*
+    - Tail*
+  sashL:
+    - SkirtR*
+    - SashR*
+  sashR:
+    - SkirtL*
+    - SashL*
+
+# Kaji Studio cast roster calibration (verified against studio/models/rig/<role>.py and studio/sources.json).
+roles:
+  ceo:
+    spec: ceo.character.yaml
+    source_file: 06-Moon.glb
+    theme: Moon
+    top: 1.9
+    sole: 0.004
+    shoulder: 0.208
+    profile: broad
+    has_staff: false
+  mira:
+    spec: mira.character.yaml
+    source_file: 01-Tide.glb
+    theme: Tide
+    top: 1.889
+    sole: 0.004
+    shoulder: 0.166
+    profile: slender
+    has_staff: true
+  scout:
+    spec: scout.character.yaml
+    source_file: 02-Marigold.glb
+    theme: Marigold
+    top: 1.907
+    sole: 0.004
+    shoulder: 0.166
+    profile: slender
+    has_staff: true
+  luna:
+    spec: luna.character.yaml
+    source_file: 03-Frost.glb
+    theme: Frost
+    top: 1.8885
+    sole: 0.004
+    shoulder: 0.166
+    profile: slender
+    has_staff: true
+  maker:
+    spec: maker.character.yaml
+    source_file: 04-Nova.glb
+    theme: Nova
+    top: 1.926
+    sole: 0.004
+    shoulder: 0.208
+    profile: broad
+    has_staff: true
+  pilot:
+    spec: pilot.character.yaml
+    source_file: 05-Eclipse.glb
+    theme: Eclipse
+    top: 1.9249
+    sole: 0.004
+    shoulder: 0.166
+    profile: slender
+    has_staff: true
+  ken:
+    spec: ken.character.yaml
+    source_file: 07-Coral.glb
+    theme: Coral
+    top: 1.941
+    sole: 0.004
+    shoulder: 0.208
+    profile: broad
+    has_staff: true

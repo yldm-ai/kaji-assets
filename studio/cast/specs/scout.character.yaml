@@ -1,0 +1,47 @@
+# Kaji Studio cast spec: scout (02-Marigold)
+# Runtime alignment: TOP=1.907m, SOLE=0.004m, SHOULDER=0.166m (slender), hero + staff
+version: 1
+name: scout
+description: Warm autumn marigold scholar chibi with bright friendly amber eyes and a cheerful smile, standing in a neutral symmetrical A-Pose with empty relaxed hands and separated fingers.
+style: anime chibi game character, cel shaded, soft hand-painted Art Nouveau studio palette, clean silhouette
+height: 1.907
+pose: a
+views: [front, back, left, right]
+palette: ["#d85023", "#e67c2e", "#ffcc5c", "#faf1e2", "#2b2523"]
+hair: voluminous long wavy tangerine-marigold hair with face-framing curls, a marigold flower enamel hairpin with gold pearl drops, and layered black-and-cream silk side ribbons
+outfit:
+  - ivory puff-sleeved ruffled blouse with lace cuffs and warm amber collar brooch
+  - cream-and-burnt-orange A-line scholar dress with charcoal velvet waist sashes and side bows
+  - delicate golden botanical filigree print along the lower skirt hem and pleated ivory underskirt
+  - dark espresso buckled Mary Jane shoes with gold accents
+props: []
+avoid:
+  - held book
+  - held props
+  - weapons
+  - asymmetric pose
+  - fused hands or fingers
+  - duplicate emissive glow
+  - base pedestal
+parts:
+  body:
+    template: anime-chibi
+  face:
+    eyes: auto
+    brows: auto
+    mouth: auto
+    blush: true
+  hair:
+    - from: mesh
+game:
+  tris: 40000
+  lods: []
+  texture: 2048
+  project: true
+  rig: true
+  chains: [skirt]
+  expressions: [visemes, arkit]
+  look: toon
+  clips: []
+  export: [glb, vrm]
+  authors: ["yldm-ai"]

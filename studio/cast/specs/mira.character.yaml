@@ -1,0 +1,47 @@
+# Kaji Studio cast spec: mira (01-Tide)
+# Runtime alignment: TOP=1.889m, SOLE=0.004m, SHOULDER=0.166m (slender), hero + staff
+version: 1
+name: mira
+description: Ocean tide chibi attendant with calm sapphire-blue eyes and a gentle serene expression, standing in a neutral symmetrical A-Pose with empty relaxed hands and separated fingers.
+style: anime chibi game character, cel shaded, soft hand-painted Art Nouveau studio palette, clean silhouette
+height: 1.889
+pose: a
+views: [front, back, left, right]
+palette: ["#213054", "#215ba7", "#7cdafa", "#f6f3ec", "#f6bd60"]
+hair: long flowing deep-cobalt to sea-cerulean gradient hair with twin stylized fin ears at the sides, curled whale-tail tips, white ruffled lace headband, and cobalt-and-gold fan hairpin
+outfit:
+  - midnight-navy long-sleeved dress with white lace trim, dark chest bow, and pearl brooch
+  - white frilled pinafore apron featuring a small blue whale motif on the front
+  - flared midnight-navy skirt with brushed-gold filigree hem embroidery, small gold-trimmed bows, and white ruffled underskirt
+  - white ankle socks with subtle blue bands
+  - dark navy Mary Jane shoes
+props: []
+avoid:
+  - held props
+  - weapons
+  - asymmetric pose
+  - fused hands or fingers
+  - duplicate emissive glow
+  - base pedestal
+parts:
+  body:
+    template: anime-chibi
+  face:
+    eyes: auto
+    brows: auto
+    mouth: auto
+    blush: true
+  hair:
+    - from: mesh
+game:
+  tris: 40000
+  lods: []
+  texture: 2048
+  project: true
+  rig: true
+  chains: [skirt]
+  expressions: [visemes, arkit]
+  look: toon
+  clips: []
+  export: [glb, vrm]
+  authors: ["yldm-ai"]

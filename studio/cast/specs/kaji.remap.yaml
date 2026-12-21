@@ -1,0 +1,61 @@
+# Native `kiln rig -remap` specification folding a VRM 1.0 humanoid + spring-bone
+# skeleton onto Kaji Studio's 13-joint CAST_JOINTS hierarchy with identity rest rotations.
+# Note on Kaji handedness (studio/SPEC.md §2.4): VRM anatomical Left (+X) maps to
+# Kaji viewer-right (R), and VRM anatomical Right (-X) maps to Kaji viewer-left (L).
+version: 1
+skinName: Kaji13
+fallback: coat
+unmapped: inherit
+identityRotation: true
+joints:
+  - name: coat
+    pivotFrom: Hips
+    sources: [Hips, Spine, Chest, UpperChest]
+  - name: head
+    parent: coat
+    pivotFrom: Head
+    sources: [Neck, Head, Jaw, LeftEye, RightEye, "Left*Eyelid", "Right*Eyelid", "HairFront*", "Fringe*", "Ahoge*", "HairSide*"]
+  - name: mantle
+    parent: coat
+    pivotFrom: Chest
+    sources: ["HairBack*", "Hair*", "Cape*", "Mantle*", "Tail*"]
+  - name: armL
+    parent: coat
+    pivotFrom: RightUpperArm
+    sources: [RightShoulder, RightUpperArm]
+  - name: cuffL
+    parent: armL
+    pivotFrom: RightLowerArm
+    sources: [RightLowerArm, RightHand, "RightThumb*", "RightIndex*", "RightMiddle*", "RightRing*", "RightLittle*"]
+  - name: armR
+    parent: coat
+    pivotFrom: LeftUpperArm
+    sources: [LeftShoulder, LeftUpperArm]
+  - name: cuffR
+    parent: armR
+    pivotFrom: LeftLowerArm
+    sources: [LeftLowerArm, LeftHand, "LeftThumb*", "LeftIndex*", "LeftMiddle*", "LeftRing*", "LeftLittle*"]
+  - name: legL
+    parent: coat
+    pivotFrom: RightUpperLeg
+    sources: [RightUpperLeg]
+  - name: bootL
+    parent: legL
+    pivotFrom: RightLowerLeg
+    sources: [RightLowerLeg, RightFoot, RightToes]
+  - name: legR
+    parent: coat
+    pivotFrom: LeftUpperLeg
+    sources: [LeftUpperLeg]
+  - name: bootR
+    parent: legR
+    pivotFrom: LeftLowerLeg
+    sources: [LeftLowerLeg, LeftFoot, LeftToes]
+  - name: sashL
+    parent: coat
+    pivotFrom: RightUpperLeg
+    sources: ["SkirtR*", "SashR*", "Skirt4*", "Skirt5*", "Skirt6*", "Skirt7*"]
+  - name: sashR
+    parent: coat
+    pivotFrom: LeftUpperLeg
+    sources: ["SkirtL*", "SashL*", "Skirt0*", "Skirt1*", "Skirt2*", "Skirt3*"]
