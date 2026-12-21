@@ -1,5 +1,5 @@
 {
-  "revision": "679987c51c23423eff32d825e4938906603b457586a4fd7f7f382086cef92a0b",
+  "revision": "4a0b77393031d8e60a45723c45b6acead2b31142f9c4236969c51bc7dcfcd928",
   "scenery": ["horizon", "bay", "garden"],
   "districts": [
     {
@@ -1567,5 +1567,6 @@
       ]
     }
   },
-  "cast": ["ceo", "mira_staff", "ken_staff", "luna_staff"]
+  "cast": ["ceo", "mira", "ken", "luna", "scout", "pilot", "maker"],
+  "staff": ["mira_staff", "ken_staff", "luna_staff", "scout_staff", "pilot_staff", "maker_staff"]
 }

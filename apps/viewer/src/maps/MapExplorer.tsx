@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import {
+  PawPrint,
+  Sparkles,
   Armchair,
   ArrowUp,
   ArrowLeft,
@@ -15,7 +17,15 @@ import {
   MapPin,
 } from "lucide-react";
 import { useMessages } from "../i18n.ts";
-import { levels, locations, type MapRoute, type View, type Level } from "./mapScene.ts";
+import {
+  companies,
+  type Company,
+  levels,
+  locations,
+  type MapRoute,
+  type View,
+  type Level,
+} from "./mapScene.ts";
 import { createMapRenderer } from "./mapRenderer.ts";
 import "./maps.css";
 
@@ -35,16 +45,18 @@ export default function MapExplorer({
   const renderer = useRef<ReturnType<typeof createMapRenderer> | null>(null);
   const [view, setView] = useState<View>("overview");
   const [furniture, setFurniture] = useState(true);
+  const [pet, setPet] = useState(true);
+  const [effects, setEffects] = useState(false);
   const [actors, setActors] = useState(true);
   const [status, setStatus] = useState<"loading" | "ready" | "failed">("loading");
   const [attempt, retry] = useState(0);
-  const { level, room } = route;
+  const { level, room, company = "game" } = route;
   const outside = level === "skyport";
   const district = outside ? room : "";
   const rooms = locations(level);
   const label = (id: string) => m[id as keyof typeof m] ?? id;
   const choose = (key: Level) =>
-    navigate({ level: key, room: key === "skyport" ? locations(key)[0].id : "" });
+    navigate({ ...route, level: key, room: key === "skyport" ? locations(key)[0].id : "" });
   const roomTitle = outside ? m.districts : m.rooms;
   useEffect(() => {
     try {
@@ -63,7 +75,7 @@ export default function MapExplorer({
     const engine = renderer.current;
     if (!engine) return;
     setStatus("loading");
-    void engine.show(level, district).then(
+    void engine.show(level, district, company).then(
       () => {
         if (live) setStatus("ready");
       },
@@ -74,14 +86,30 @@ export default function MapExplorer({
     return () => {
       live = false;
     };
-  }, [attempt, level, district]);
+  }, [attempt, level, district, company]);
   useEffect(() => {
-    renderer.current?.focus(route, view);
-  }, [attempt, route, view]);
+    renderer.current?.focus({ level, room }, view);
+  }, [attempt, level, room, view]);
   useEffect(() => {
-    renderer.current?.visibility(furniture, actors);
-  }, [attempt, furniture, actors]);
+    renderer.current?.visibility(furniture, actors, pet, effects);
+  }, [attempt, furniture, actors, pet, effects]);
 
+  function companyPicker(mobile: boolean) {
+    return outside ? null : (
+      <select
+        className={mobile ? "company-choice mobile-company" : "company-choice"}
+        aria-label={t.company}
+        value={company}
+        onChange={(e) => navigate({ ...route, company: e.target.value as Company })}
+      >
+        {companies.map((key) => (
+          <option key={key} value={key}>
+            {t[key]}
+          </option>
+        ))}
+      </select>
+    );
+  }
   const picks = outside ? rooms : [{ id: "" }, ...rooms];
   return (
     <div className="map-explorer">
@@ -90,6 +118,7 @@ export default function MapExplorer({
           {m.maps}
           <span>{levels.length}</span>
         </div>
+        {companyPicker(false)}
         {levels.map((key, i) => (
           <button key={key} aria-pressed={key === level} onClick={() => choose(key)}>
             <span className="floor-number">{i ? i + "F" : <Cloud />}</span>
@@ -106,7 +135,7 @@ export default function MapExplorer({
             <button
               key={id}
               aria-pressed={id === room}
-              onClick={() => navigate({ level, room: id })}
+              onClick={() => navigate({ ...route, room: id })}
             >
               {!id && <MapPin />}
               {id ? label(id) : m.entire}
@@ -127,7 +156,7 @@ export default function MapExplorer({
           aria-label={roomTitle}
           value={room}
           onChange={(e) => {
-            navigate({ level, room: e.target.value });
+            navigate({ ...route, room: e.target.value });
             e.target.blur();
           }}
         >
@@ -166,12 +195,23 @@ export default function MapExplorer({
                 <span>{m.furniture}</span>
               </button>
             )}
+            <button title={t.pet} aria-pressed={pet} onClick={() => setPet(!pet)}>
+              <PawPrint />
+              <span>{t.pet}</span>
+            </button>
+            {outside && (
+              <button title={t.effects} aria-pressed={effects} onClick={() => setEffects(!effects)}>
+                <Sparkles />
+                <span>{t.effects}</span>
+              </button>
+            )}
             <button title={t.cast} aria-pressed={actors} onClick={() => setActors(!actors)}>
               <Users />
               <span>{t.cast}</span>
             </button>
           </div>
         </div>
+        {companyPicker(true)}
         {status !== "ready" && (
           <div role="status" className="map-status">
             {status === "loading" ? (

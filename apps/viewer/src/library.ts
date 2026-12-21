@@ -2,7 +2,15 @@ import type { AssetCategory, AssetEntry } from "@kaji-assets/catalog/types";
 
 import { messages } from "./i18n.ts";
 
-export type CategoryFilter = "all" | AssetCategory;
+export type CategoryFilter = "all" | AssetCategory | "scenes" | "documents";
+export function groupFor(item: AssetEntry): CategoryFilter {
+  if (item.category !== "runtime") return item.category;
+  if (item.kind === "text") return "documents";
+  if (item.kind === "image") return "art";
+  if (/^(prop_|exhibit_)/.test(item.name)) return "props";
+  if (/^(ceo|mira|luna|ken|maker|pilot|scout|spirit)(?:_staff)?$/.test(item.name)) return "cast";
+  return "scenes";
+}
 
 export function manifestStatus({ manifest, contentHash }: AssetEntry) {
   if (!manifest?.registered) return "unregistered";
@@ -20,12 +28,14 @@ export function displayName(name: string) {
 export function filterAssets(assets: AssetEntry[], category: CategoryFilter, query: string) {
   const terms = query.trim().toLowerCase().split(/\s+/);
   return assets.filter((asset) => {
-    if (category !== "all" && asset.category !== category) return false;
+    if (category !== "all" && groupFor(asset) !== category) return false;
     const text = [
       asset.name,
       asset.category,
       asset.relativePath,
       asset.kind,
+      groupFor(asset),
+      ...Object.values(messages).map((labels) => labels[groupFor(asset)]),
       ...Object.values(messages).map((labels) => labels[asset.category]),
     ]
       .join(" ")
@@ -62,19 +72,24 @@ export function sortAssets(assets: AssetEntry[], order: SortOrder): AssetEntry[]
 
 export function comparisonFor(active: AssetEntry, assets: AssetEntry[]) {
   const candidates = assets.filter((item) => item.id !== active.id);
-  const runtimeName = (item: AssetEntry) =>
-    item.category === "props" ? "prop_" + item.name : item.name;
-  const runtimePair = candidates.find(
-    (item) =>
-      (active.category === "build" &&
-        (item.category === "cast" || item.category === "props") &&
-        runtimeName(item) === active.name) ||
-      (item.category === "build" &&
-        (active.category === "cast" || active.category === "props") &&
-        runtimeName(active) === item.name),
-  );
+  const isOutput = (item: AssetEntry) => item.category === "runtime" || item.category === "build";
+  function matching(source: AssetEntry, output: AssetEntry) {
+    if (!isOutput(output) || source.kind !== output.kind) return false;
+    if (source.category === "cast")
+      return output.name === source.name || output.name === source.name + "_staff";
+    if (source.category === "props")
+      return (
+        output.name === "exhibit_" + source.name ||
+        output.name === "prop_" + source.name ||
+        output.name.startsWith("prop_" + source.name + "_")
+      );
+    return source.category === "art" && source.name === output.name;
+  }
+  const runtimePair = candidates.find((item) => matching(active, item) || matching(item, active));
   return (
     runtimePair ??
+    candidates.find((item) => item.kind === active.kind && item.name === active.name) ??
+    candidates.find((item) => groupFor(item) === groupFor(active) && item.kind === active.kind) ??
     candidates.find((item) => item.name === active.name) ??
     candidates.find((item) => item.category === active.category) ??
     candidates[0]

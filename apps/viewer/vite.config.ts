@@ -22,6 +22,7 @@ const MIME_TYPES: Record<string, string> = {
   ".jpeg": "image/jpeg",
   ".webp": "image/webp",
   ".svg": "image/svg+xml",
+  ".yaml": "text/plain; charset=utf-8",
   ".json": "application/json; charset=utf-8",
 };
 

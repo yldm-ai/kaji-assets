@@ -97,3 +97,25 @@ describe("inspection workflow", () => {
     expect(readView("")).toEqual({ asset: null, compare: null });
   });
 });
+
+describe("runtime assets", () => {
+  it("finds the matching exhibit and groups files for translated searches", () => {
+    const award = { ...assets[2], name: "award" };
+    const output = {
+      ...award,
+      id: "runtime/studio/models/exhibit_award.glb",
+      category: "runtime" as const,
+      name: "exhibit_award",
+    };
+    const layout = {
+      ...output,
+      id: "runtime/studio/models/office.layout.json",
+      name: "office.layout",
+      kind: "text" as const,
+    };
+    expect(comparisonFor(award, [award, output])).toBe(output);
+    expect(comparisonFor(output, [award, output])).toBe(award);
+    expect(filterAssets([output, layout], "documents", "文件")).toEqual([layout]);
+    expect(filterAssets([output, layout], "props", "award")).toEqual([output]);
+  });
+});

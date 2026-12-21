@@ -16,9 +16,22 @@ interface SourceManifest {
 const IMAGE_EXTENSIONS = new Set([".png", ".jpg", ".jpeg", ".webp", ".svg"]);
 const ALLOWED_PREFIXES = ["studio/", "motion/", "build/"];
 
+function isRuntimeFile(file: string) {
+  return (
+    file === "runtime/studio/office.scene.yaml" ||
+    file === "runtime/studio/models/props/yldm-horizontal-reverse.svg" ||
+    /^runtime\/studio\/models\/[^/]+\.(glb|layout\.json)$/.test(file) ||
+    /^runtime\/motion\/art\/[^/]+\.(png|jpg)$/.test(file)
+  );
+}
+
 export function resolveAssetFile(repoRoot: string, relativePath: string): string | null {
   const normalized = relativePath.replaceAll("\\", "/").replace(/^\/+/, "");
-  if (!ALLOWED_PREFIXES.some((prefix) => normalized.startsWith(prefix))) {
+  if (
+    normalized.split("/").includes("..") ||
+    (!isRuntimeFile(normalized) &&
+      !ALLOWED_PREFIXES.some((prefix) => normalized.startsWith(prefix)))
+  ) {
     return null;
   }
   const rootResolved = path.resolve(repoRoot);
@@ -146,10 +159,12 @@ export async function scanCatalog(repoRoot: string): Promise<CatalogSnapshot> {
     assets.push(...entries);
   }
 
-  async function addImageDirectory(dirRel: string): Promise<void> {
+  async function addMediaDirectory(dirRel: string, runtime = false): Promise<void> {
     const absDir = path.join(root, dirRel);
     const files = (await listFiles(absDir)).filter((name) =>
-      IMAGE_EXTENSIONS.has(path.extname(name).toLowerCase()),
+      runtime
+        ? !name.endsWith(".glb") && isRuntimeFile(dirRel + "/" + name)
+        : IMAGE_EXTENSIONS.has(path.extname(name).toLowerCase()),
     );
     const entries = await Promise.all(
       files.map(async (file): Promise<AssetEntry> => {
@@ -160,13 +175,15 @@ export async function scanCatalog(repoRoot: string): Promise<CatalogSnapshot> {
         return {
           id: rel,
           name: path.basename(file, path.extname(file)),
-          category: "art",
-          kind: "image",
+          category: runtime ? "runtime" : "art",
+          kind: IMAGE_EXTENSIONS.has(path.extname(file).toLowerCase()) ? "image" : "text",
           relativePath: rel,
           bytes: info.size,
           modifiedAt: info.mtime.toISOString(),
           contentHash,
-          manifest: manifestEntry ?? { key: path.parse(file).name, registered: false },
+          manifest: runtime
+            ? undefined
+            : (manifestEntry ?? { key: path.parse(file).name, registered: false }),
         };
       }),
     );
@@ -180,9 +197,14 @@ export async function scanCatalog(repoRoot: string): Promise<CatalogSnapshot> {
     addGlbDirectory("studio/cast", "cast"),
     addGlbDirectory("studio/props", "props"),
     hasBuildDir ? addGlbDirectory(buildModelsRel, "build") : Promise.resolve(),
-    addImageDirectory("motion/art"),
-    addImageDirectory("studio/models"),
-    addImageDirectory("studio/models/props"),
+    addGlbDirectory("runtime/studio/models", "runtime"),
+    addMediaDirectory("runtime/studio", true),
+    addMediaDirectory("runtime/studio/models", true),
+    addMediaDirectory("runtime/studio/models/props", true),
+    addMediaDirectory("runtime/motion/art", true),
+    addMediaDirectory("motion/art"),
+    addMediaDirectory("studio/models"),
+    addMediaDirectory("studio/models/props"),
   ]);
 
   const categoryOrder: Record<AssetCategory, number> = {
@@ -190,15 +212,17 @@ export async function scanCatalog(repoRoot: string): Promise<CatalogSnapshot> {
     props: 1,
     build: 2,
     art: 3,
+    runtime: 4,
   };
   assets.sort(
     (a, b) =>
       categoryOrder[a.category] - categoryOrder[b.category] ||
+      (a.category === "runtime" ? a.kind.localeCompare(b.kind) : 0) ||
       a.name.localeCompare(b.name) ||
       a.relativePath.localeCompare(b.relativePath),
   );
 
-  const counts: Record<AssetCategory, number> = { cast: 0, props: 0, build: 0, art: 0 };
+  const counts: Record<AssetCategory, number> = { cast: 0, props: 0, build: 0, art: 0, runtime: 0 };
   let totalBytes = 0;
   for (const item of assets) {
     counts[item.category] += 1;

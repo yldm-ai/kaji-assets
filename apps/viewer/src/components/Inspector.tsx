@@ -7,6 +7,7 @@ import {
   ChevronDown,
   Copy,
   FileImage,
+  FileText,
   Layers,
   Network,
   ShieldAlert,
@@ -80,7 +81,7 @@ export function Inspector({ asset }: { asset?: AssetEntry }) {
       <div className="properties">
         <section className="identity">
           <h3>
-            {glb ? <Box /> : <FileImage />}
+            {glb ? <Box /> : asset.kind === "text" ? <FileText /> : <FileImage />}
             {displayName(asset.name)}
             <span className="extension">{asset.relativePath.split(".").pop()}</span>
           </h3>
