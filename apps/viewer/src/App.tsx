@@ -18,6 +18,7 @@ import {
   Mouse,
   PanelLeft,
   PanelRight,
+  Pencil,
   SearchX,
   X,
 } from "lucide-react";
@@ -47,6 +48,7 @@ import { Inspector } from "./components/Inspector.tsx";
 import { Sidebar } from "./components/Sidebar.tsx";
 import { mapHash, readMap, mapForAsset, type MapRoute } from "./maps/mapScene.ts";
 
+const Editor = lazy(() => import("./editor/Editor.tsx"));
 const MapExplorer = lazy(() => import("./maps/MapExplorer.tsx"));
 
 const GlbViewport = lazy(() =>
@@ -247,6 +249,7 @@ const breakpoints = { library: 800, details: 1120 };
 export function App() {
   const { language, changeLanguage } = useLanguage();
   const t = messages[language];
+  const [editing, setEditing] = useState(false);
   const [map, setMap] = useState(() => readMap(window.location.hash));
   const [catalog, setCatalog] = useState<CatalogSnapshot | null>(null);
   const [loading, setLoading] = useState(true);
@@ -298,6 +301,7 @@ export function App() {
     void loadCatalog();
     const resize = () => setWidth(window.innerWidth);
     const openLink = () => {
+      setEditing(false);
       const nextMap = readMap(window.location.hash);
       setMap(nextMap);
       dialog.current?.close();
@@ -384,7 +388,7 @@ export function App() {
   }, [drawer, width]);
 
   useEffect(() => {
-    if (map) return;
+    if (map || editing) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.altKey || event.ctrlKey || event.metaKey || event.isComposing) return;
       if (
@@ -413,7 +417,7 @@ export function App() {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [map, step, drawer, width]);
+  }, [map, step, drawer, width, editing]);
 
   const resetFilters = () => {
     setFavoritesOnly(false);
@@ -462,6 +466,25 @@ export function App() {
       onReset={resetFilters}
     />
   );
+  const canEdit = map
+    ? map.level !== "skyport"
+    : selected?.kind === "glb" || selected?.kind === "text";
+  if (editing && canEdit)
+    return (
+      <MessagesContext.Provider value={t}>
+        <div className="workspace">
+          <Suspense
+            fallback={
+              <div className="empty" role="status">
+                {t.loading}
+              </div>
+            }
+          >
+            <Editor asset={selected} map={map} onClose={() => setEditing(false)} />
+          </Suspense>
+        </div>
+      </MessagesContext.Provider>
+    );
   const details = <Inspector key={selected?.id} asset={selected} />;
 
   return (
@@ -521,6 +544,12 @@ export function App() {
             {map ? <Boxes /> : <MapIcon />}
             <span>{map ? t.map.assets : targetMap ? t.openMap : t.map.maps}</span>
           </button>
+          {canEdit && (
+            <button className="edit-entry" title={t.editor.edit} onClick={() => setEditing(true)}>
+              <Pencil />
+              <span>{t.editor.edit}</span>
+            </button>
+          )}
           <label className="language" title={t.language}>
             <Languages />
             <span>{languages[language]}</span>
