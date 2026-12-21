@@ -1,6 +1,6 @@
-export type AssetCategory = "cast" | "props" | "build" | "art";
+export type AssetCategory = "cast" | "props" | "build" | "art" | "runtime";
 
-export type AssetKind = "glb" | "image";
+export type AssetKind = "glb" | "image" | "text";
 
 export interface MaterialSummary {
   name: string;

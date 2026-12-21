@@ -3,7 +3,14 @@ import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { createRenderScheduler } from "../renderScheduler.ts";
-import { assemble, framing, type Level, type MapRoute, type View } from "./mapScene.ts";
+import {
+  assemble,
+  framing,
+  type Company,
+  type Level,
+  type MapRoute,
+  type View,
+} from "./mapScene.ts";
 import scene from "./scene.json";
 
 function release(model: THREE.Object3D) {
@@ -40,10 +47,25 @@ export function createMapRenderer(canvas: HTMLCanvasElement) {
   const world = new THREE.Scene();
   const layers = {
     building: new THREE.Group(),
+    pet: new THREE.Group(),
+    effects: new THREE.Group(),
+    exhibits: new THREE.Group(),
     furniture: new THREE.Group(),
     actors: new THREE.Group(),
     ceiling: new THREE.Group(),
   };
+  const pedestal = new THREE.Group();
+  const base = new THREE.Mesh(
+    new THREE.BoxGeometry(1.14, 0.52, 1.14),
+    new THREE.MeshStandardMaterial({ color: 0x34445c }),
+  );
+  base.position.y = 0.26;
+  const rim = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.5, 0.5, 0.03, 32),
+    new THREE.MeshStandardMaterial({ color: 0x88dfdb }),
+  );
+  rim.position.y = 0.535;
+  pedestal.add(base, rim);
   const sun = new THREE.DirectionalLight(0xffedd9, 2);
   sun.position.set(5, 12, 6);
   world.add(...Object.values(layers), new THREE.HemisphereLight(0xe3efff, 0xd4b9c6, 2), sun);
@@ -60,9 +82,10 @@ export function createMapRenderer(canvas: HTMLCanvasElement) {
     return gltf.scene;
   }
   let generation = 0;
-  async function show(level: Level, district: string) {
+  const effects: Array<{ model: string; frame: THREE.Group; x: number; y: number; z: number }> = [];
+  async function show(level: Level, district: string, company: Company) {
     const current = ++generation;
-    const parts = assemble(level, district);
+    const parts = assemble(level, district, company);
     const models = await Promise.all(
       parts.map(({ model }) => {
         if (!cache.has(model))
@@ -78,15 +101,23 @@ export function createMapRenderer(canvas: HTMLCanvasElement) {
     );
     if (signal.aborted || current !== generation) return;
     for (const layer of Object.values(layers)) layer.clear();
-    parts.forEach(({ x, y, z, yaw, scale, layer }, i) => {
+    effects.length = 0;
+    parts.forEach(({ model, x, y, z, yaw, scale, layer }, i) => {
       // Each actor occurs once. Keep its skeleton intact and share immutable mesh resources for props.
-      const instance = layer === "actors" ? models[i] : models[i].clone();
+      const instance =
+        scene.cast.includes(model) || scene.staff.includes(model) ? models[i] : models[i].clone();
+      if (layer === "exhibits") {
+        const stand = pedestal.clone();
+        stand.position.set(x, 0, z);
+        layers.exhibits.add(stand);
+      }
       const frame = new THREE.Group();
       frame.position.set(x, y, z);
       frame.rotation.y = yaw;
       frame.scale.setScalar(scale);
       frame.add(instance);
       layers[layer].add(frame);
+      if (layer === "effects" || layer === "pet") effects.push({ model, frame, x, y, z });
     });
     render();
   }
@@ -103,6 +134,7 @@ export function createMapRenderer(canvas: HTMLCanvasElement) {
   let aspect = 1;
   const held = new Map<string, string>();
   let last = 0;
+  const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
   const scheduler = createRenderScheduler({
     onFrame() {
       if (camera === eye && held.size) {
@@ -117,11 +149,31 @@ export function createMapRenderer(canvas: HTMLCanvasElement) {
         eye.position.x = THREE.MathUtils.clamp(eye.position.x, -area.limitX, area.limitX);
         eye.position.z = THREE.MathUtils.clamp(eye.position.z, -area.limitZ, area.limitZ);
       }
+      const animate =
+        layers.effects.visible && !document.hidden && !reduceMotion.matches && effects.length > 0;
+      if (animate) {
+        const t = performance.now() / 1000;
+        effects.forEach(({ model, frame, x, y, z }, i) => {
+          if (model === "petal") {
+            const age = (i * 1.5 + t * 0.66) % 5;
+            frame.position.set(x + age * 0.28, 4.72 - age * 0.66, z + 0.36 * Math.cos(age));
+            frame.rotation.set(age * 2, age * 3, age);
+          } else if (model === "star") {
+            frame.position.y = y + 0.13 * Math.sin(3 * t);
+            frame.rotation.set(0.16 * Math.sin(2 * t), 0.45 * Math.sin(t), t * 0.64);
+          } else {
+            frame.position.y = y + 0.08 * Math.sin(3 * t);
+            frame.rotation.y = 0.25 * Math.cos(t);
+          }
+        });
+      }
       renderer.render(world, camera);
-      return held.size > 0;
+      return held.size > 0 || animate;
     },
   });
   const render = () => scheduler.request(0);
+  document.addEventListener("visibilitychange", render, { signal });
+  reduceMotion.addEventListener("change", render, { signal });
   function move(key: string, direction?: string) {
     if (camera !== eye) return;
     if (!held.size) last = performance.now();
@@ -258,7 +310,10 @@ export function createMapRenderer(canvas: HTMLCanvasElement) {
     show,
     focus,
     move,
-    visibility(furniture: boolean, actors: boolean) {
+    visibility(furniture: boolean, actors: boolean, pet: boolean, effectsEnabled: boolean) {
+      layers.exhibits.visible = furniture;
+      layers.pet.visible = pet;
+      layers.effects.visible = effectsEnabled;
       layers.furniture.visible = furniture;
       layers.actors.visible = actors;
       render();
@@ -270,6 +325,7 @@ export function createMapRenderer(canvas: HTMLCanvasElement) {
       controls?.dispose();
       for (const model of cache.values()) void model.then(release, () => {});
       cache.clear();
+      release(pedestal);
       renderer.dispose();
     },
   };

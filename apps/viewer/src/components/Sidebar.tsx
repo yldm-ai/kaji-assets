@@ -1,12 +1,30 @@
 import { useMessages } from "../i18n.ts";
 import type { AssetEntry, CatalogSnapshot } from "@kaji-assets/catalog/types";
-import { ArrowDownWideNarrow, Box, LayoutGrid, List, RefreshCw, Search, X } from "lucide-react";
+import {
+  ArrowDownWideNarrow,
+  Box,
+  FileText,
+  LayoutGrid,
+  List,
+  RefreshCw,
+  Search,
+  X,
+} from "lucide-react";
 import { type RefObject, useEffect, useRef } from "react";
 import { assetUrl, formatBytes, formatNumber } from "../api.ts";
-import { manifestStatus, type CategoryFilter, type SortOrder, displayName } from "../library.ts";
+import {
+  groupFor,
+  manifestStatus,
+  type CategoryFilter,
+  type SortOrder,
+  displayName,
+} from "../library.ts";
 
 interface SidebarProps {
   catalog: CatalogSnapshot | null;
+  scope: AssetEntry[];
+  runtime: boolean;
+  onRuntimeChange: (value: boolean) => void;
   assets: AssetEntry[];
   selectedId?: string;
   category: CategoryFilter;
@@ -31,12 +49,17 @@ const thumbnails = import.meta.glob<string>("../thumbnails/*.webp", {
 
 function thumbnail(item: AssetEntry) {
   if (item.kind === "image") return assetUrl(item);
+  if (item.category === "runtime" && item.contentHash)
+    return thumbnails[`../thumbnails/runtime-${item.name}-${item.contentHash.slice(0, 12)}.webp`];
   if (!item.manifest?.sha256 || manifestStatus(item) !== "verified") return;
   return thumbnails[`../thumbnails/${item.name}-${item.manifest.sha256.slice(0, 12)}.webp`];
 }
 
 export function Sidebar({
   catalog,
+  scope,
+  runtime,
+  onRuntimeChange,
   assets,
   selectedId,
   category,
@@ -87,6 +110,24 @@ export function Sidebar({
           </button>
         </div>
       </div>
+      <div className="asset-scope">
+        {(["sources", "runtime"] as const).map((key) => (
+          <button
+            key={key}
+            aria-pressed={runtime === (key === "runtime")}
+            onClick={() => onRuntimeChange(key === "runtime")}
+          >
+            {t[key]}
+            <span>
+              {catalog
+                ? key === "runtime"
+                  ? catalog.counts.runtime
+                  : catalog.assets.length - catalog.counts.runtime
+                : "–"}
+            </span>
+          </button>
+        ))}
+      </div>
       <div className="search">
         <Search />
         <input
@@ -121,9 +162,13 @@ export function Sidebar({
           <kbd>/</kbd>
         )}
       </div>
-      <nav aria-label={t.categories}>
-        {(["all", "cast", "props", "build", "art"] as const).map((id) => {
-          const count = id === "all" ? catalog?.assets.length : catalog?.counts[id];
+      <nav className={runtime ? "runtime-nav" : ""} aria-label={t.categories}>
+        {(runtime
+          ? (["all", "cast", "props", "scenes", "art", "documents"] as const)
+          : (["all", "cast", "props", "build", "art"] as const)
+        ).map((id) => {
+          const count =
+            id === "all" ? scope.length : scope.filter((item) => groupFor(item) === id).length;
           if (id === "build" && !count && category !== id) return null;
           return (
             <button
@@ -159,7 +204,13 @@ export function Sidebar({
                     onClick={() => onSelect(item)}
                   >
                     <span className="thumb">
-                      {src ? <img loading="lazy" src={src} alt="" /> : <Box size={30} />}
+                      {src ? (
+                        <img loading="lazy" src={src} alt="" />
+                      ) : item.kind === "text" ? (
+                        <FileText size={30} />
+                      ) : (
+                        <Box size={30} />
+                      )}
                     </span>
                     <span className="caption">
                       <strong className="truncate">{displayName(item.name)}</strong>
@@ -185,7 +236,7 @@ export function Sidebar({
       <footer>
         {catalog && (
           <span>
-            {t.assetCount(catalog.assets.length)} · {formatBytes(catalog.totalBytes)}
+            {t.assetCount(scope.length)} · {formatBytes(scope.reduce((n, a) => n + a.bytes, 0))}
           </span>
         )}
         <button className="icon ml-auto" title={t.refresh} disabled={loading} onClick={onRefresh}>

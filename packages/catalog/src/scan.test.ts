@@ -13,6 +13,15 @@ describe("scanCatalog", () => {
     expect(snapshot.counts.cast).toBe(7);
     expect(snapshot.counts.props).toBe(14);
     expect(snapshot.counts.art).toBe(13);
+    const runtime = snapshot.assets.filter((a) => a.category === "runtime");
+    expect(snapshot.counts.runtime).toBe(120);
+    expect(runtime.filter((a) => a.kind === "glb")).toHaveLength(74);
+    expect(runtime.filter((a) => a.kind === "image")).toHaveLength(40);
+    expect(runtime.filter((a) => a.kind === "text")).toHaveLength(6);
+    expect(runtime.every((a) => a.contentHash && resolveAssetFile(repoRoot, a.relativePath))).toBe(
+      true,
+    );
+    expect(runtime.find((a) => a.name === "office_floor")?.glb?.triangles).toBeGreaterThan(0);
 
     const award = snapshot.assets.find((item) => item.relativePath === "studio/props/award-ai.glb");
     expect(award).toBeDefined();
@@ -60,6 +69,9 @@ describe("scanCatalog", () => {
     );
     expect(resolveAssetFile(repoRoot, "../kaji/README.md")).toBeNull();
     expect(resolveAssetFile(repoRoot, "studio/../../etc/passwd")).toBeNull();
+    expect(resolveAssetFile(repoRoot, "runtime/go.mod")).toBeNull();
+    expect(resolveAssetFile(repoRoot, "runtime/studio/files.go")).toBeNull();
+    expect(resolveAssetFile(repoRoot, "runtime/studio/models/../../../package.json")).toBeNull();
     expect(resolveAssetFile(repoRoot, "package.json")).toBeNull();
   });
 });

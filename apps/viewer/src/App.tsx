@@ -49,6 +49,48 @@ const GlbViewport = lazy(() =>
   import("./components/GlbViewport.tsx").then((mod) => ({ default: mod.GlbViewport })),
 );
 
+function TextPreview({ asset }: { asset: AssetEntry }) {
+  const t = useMessages();
+  const [text, setText] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    const controller = new AbortController();
+    void fetch(assetUrl(asset), { signal: controller.signal })
+      .then((response) => {
+        if (!response.ok) throw new Error(response.statusText);
+        return response.text();
+      })
+      .then((data) => {
+        if (!controller.signal.aborted) setText(data);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setFailed(true);
+      });
+    return () => controller.abort();
+  }, [asset, attempt]);
+  if (failed)
+    return (
+      <div role="alert">
+        {t.textFailed}{" "}
+        <button
+          onClick={() => {
+            setFailed(false);
+            setAttempt(attempt + 1);
+          }}
+        >
+          {t.retry}
+        </button>
+      </div>
+    );
+  if (text === null) return <div role="status">{t.scanning}</div>;
+  return (
+    <pre className="file-text" tabIndex={0} aria-label={asset.name}>
+      {text}
+    </pre>
+  );
+}
+
 function Preview({ asset, link }: { asset: AssetEntry; link?: CameraLink }) {
   const { initializing } = useMessages();
   return (
@@ -57,6 +99,8 @@ function Preview({ asset, link }: { asset: AssetEntry; link?: CameraLink }) {
         <Suspense fallback={<span>{initializing}</span>}>
           <GlbViewport asset={asset} link={link} />
         </Suspense>
+      ) : asset.kind === "text" ? (
+        <TextPreview key={asset.contentHash ?? asset.id} asset={asset} />
       ) : (
         <ArtViewport key={asset.id} asset={asset} />
       )}
@@ -101,6 +145,9 @@ export function App() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [compact, setCompact] = useState(false);
+  const [runtime, setRuntime] = useState(
+    () => readView(window.location.hash).asset?.startsWith("runtime/") ?? false,
+  );
   const [category, setCategory] = useState<CategoryFilter>("all");
   const [query, setQuery] = useState("");
   const [order, setOrder] = useState<SortOrder>("catalog");
@@ -138,6 +185,7 @@ export function App() {
       const view = readView(window.location.hash);
       setCategory("all");
       setQuery("");
+      setRuntime(view.asset?.startsWith("runtime/") ?? false);
       setSelectedId(view.asset);
       setReferenceId(view.compare);
       setMissing(false);
@@ -151,9 +199,13 @@ export function App() {
     };
   }, [loadCatalog]);
 
+  const scope = useMemo(
+    () => catalog?.assets.filter((item) => (item.category === "runtime") === runtime) ?? [],
+    [catalog, runtime],
+  );
   const filtered = useMemo(
-    () => sortAssets(filterAssets(catalog?.assets ?? [], category, query), order),
-    [catalog, category, query, order],
+    () => sortAssets(filterAssets(scope, category, query), order),
+    [scope, category, query, order],
   );
   const index = selectionIndex(filtered, selectedId);
   const selected = filtered[index];
@@ -209,6 +261,7 @@ export function App() {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.altKey || event.ctrlKey || event.metaKey || event.isComposing) return;
       if (
+        event.target instanceof HTMLPreElement ||
         event.target instanceof HTMLInputElement ||
         event.target instanceof HTMLSelectElement ||
         event.target instanceof HTMLTextAreaElement
@@ -242,6 +295,12 @@ export function App() {
   const library = (
     <Sidebar
       catalog={catalog}
+      scope={scope}
+      runtime={runtime}
+      onRuntimeChange={(value) => {
+        setRuntime(value);
+        resetFilters();
+      }}
       assets={filtered}
       selectedId={selected?.id}
       category={category}
@@ -419,6 +478,7 @@ export function App() {
                             title={t.swap}
                             onClick={() => {
                               if (!filtered.includes(other)) resetFilters();
+                              setRuntime(other.category === "runtime");
                               setSelectedId(other.id);
                               setReferenceId(selected.id);
                             }}
@@ -480,10 +540,18 @@ export function App() {
                   <ShareLink key={hash} hash={hash} />
                   <span className="gestures">
                     <Mouse />
-                    {selected.kind === "glb" ? t.orbit : t.pan}
+                    {selected.kind === "text"
+                      ? t.scrollText
+                      : selected.kind === "glb"
+                        ? t.orbit
+                        : t.pan}
                   </span>
                   <span className="touch-hint">
-                    {selected.kind === "glb" ? t.touchOrbit : t.touchPan}
+                    {selected.kind === "text"
+                      ? t.scrollText
+                      : selected.kind === "glb"
+                        ? t.touchOrbit
+                        : t.touchPan}
                   </span>
                   <button
                     className="icon"

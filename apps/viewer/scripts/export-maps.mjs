@@ -63,7 +63,27 @@ for (const key of ["office", "research", "engineering", "creative", "publishing"
     }),
   };
 }
-const cast = ["ceo", "mira_staff", "ken_staff", "luna_staff"].map(include);
+const cast = layer("cast")
+  .filter((actor) => !actor.id.startsWith("shade"))
+  .map(model);
+const staff = [
+  ...new Set(
+    layer("staff")
+      .filter((o) => o.model?.endsWith("_staff.glb"))
+      .map(model),
+  ),
+];
+for (const name of [
+  "spirit",
+  "star",
+  "shadow",
+  "petal",
+  "exhibit_award",
+  "exhibit_kiosk",
+  "exhibit_camera",
+  "exhibit_easel",
+])
+  include(name);
 await mkdir(out, { recursive: true });
 await Promise.all([MeshoptEncoder.ready, MeshoptSimplifier.ready]);
 const io = new NodeIO()
@@ -72,10 +92,10 @@ const io = new NodeIO()
 const digest = createHash("sha256");
 for (const name of used) {
   const doc = await io.read(path.join(models, name + ".glb"));
-  const actor = cast.includes(name);
+  const actor = cast.includes(name) || staff.includes(name);
   const prop = name.startsWith("prop_");
   // Consolidate the thousands of architectural parts into material batches before delivery.
-  if (!actor) await doc.transform(dedup(), flatten(), join());
+  if (!actor && name !== "spirit") await doc.transform(dedup(), flatten(), join());
   if (prop || actor)
     await doc.transform(
       weld(),
@@ -94,6 +114,6 @@ for (const name of used) {
 const revision = digest.digest("hex");
 await writeFile(
   "src/maps/scene.json",
-  JSON.stringify({ revision, scenery, districts, office, floors, cast }, null, 2) + "\n",
+  JSON.stringify({ revision, scenery, districts, office, floors, cast, staff }, null, 2) + "\n",
 );
 execFileSync("pnpm", ["exec", "vp", "fmt", "src/maps/scene.json"]);

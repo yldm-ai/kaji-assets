@@ -45,7 +45,7 @@ pnpm install
 pnpm dev
 ```
 
-Opens at `http://127.0.0.1:4173`. Streams `.glb` and 2D artwork on demand directly from `studio/`, `motion/`, and (after running `pnpm assets:rebuild`) `build/studio/models/` so source meshes and built runtime outputs can be inspected side by side.
+Opens at `http://127.0.0.1:4173`. Switch between Sources and Runtime to inspect the source assets and the files embedded by Kaji. Runtime includes models, illustrations, the wordmark, floor layouts and the scene document. Compare a source mesh with its runtime counterpart, or open Maps to explore the office and Skyport. Local rebuilds under `build/studio/models/` remain available in the Build category.
 
 ### Workspace Checks & Tests
 

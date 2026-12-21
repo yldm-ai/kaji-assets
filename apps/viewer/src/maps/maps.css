@@ -168,7 +168,7 @@
 .map-pad button:nth-child(2) {
   grid-column: 1;
 }
-@media (max-width: 960px) {
+@media (max-width: 1140px) {
   .map-bar {
     inset: 10px 10px auto;
   }
@@ -220,5 +220,37 @@
   }
   .map-guide span + span {
     display: inline;
+  }
+}
+
+.company-choice {
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  padding: 0 10px;
+  height: 38px;
+  color: var(--muted);
+  width: 100%;
+  background: var(--raised);
+  margin: 0 0 10px;
+}
+.mobile-company {
+  display: none;
+}
+@media (max-width: 799px) {
+  .mobile-company {
+    position: absolute;
+    display: block;
+    right: 10px;
+    top: 66px;
+    width: auto;
+    max-width: 50%;
+    background: var(--panel);
+    font-size: 12px;
+  }
+}
+@media (max-width: 380px) {
+  .map-toolbar button {
+    min-width: 33px;
+    padding: 0 5px;
   }
 }
