@@ -1,0 +1,48 @@
+# Kaji Studio cast spec: maker (04-Nova)
+# Runtime alignment: TOP=1.926m, SOLE=0.004m, SHOULDER=0.208m (broad), hero + staff
+version: 1
+name: maker
+description: Cosmic starlight creator chibi with bright energetic heterochromia eyes (sapphire-blue and golden-amber) and a lively smile, standing in a neutral symmetrical A-Pose with empty relaxed hands and separated fingers.
+style: anime chibi game character, cel shaded, soft hand-painted Art Nouveau studio palette, clean silhouette
+height: 1.926
+pose: a
+views: [front, back, left, right]
+palette: ["#1e2b6b", "#512691", "#8d63e6", "#77e4ff", "#f6bd60", "#f8f6fc"]
+hair: voluminous long curly violet-to-indigo gradient twin-tails with navy-and-gold cat-ear ribbon bows and a violet-enamel cyan-crystal star hairpin
+outfit:
+  - midnight-indigo cropped starlight jacket with gold constellation piping, cyan star chest badge, and wide cuffed sleeves with a subtle rainbow accent stripe on the left cuff
+  - pleated midnight-blue and white layered starry mini-skirt with ribbon waist tails carrying tiny star charms
+  - dark indigo fingerless gloves
+  - crisp white thigh-high stockings with starry blue garter accent and ankle socks
+  - navy-and-white sporty star sneakers with gold soles
+props: []
+avoid:
+  - held props
+  - weapons
+  - asymmetric pose
+  - one leg raised
+  - fused hands or fingers
+  - duplicate emissive glow
+  - base pedestal
+parts:
+  body:
+    template: anime-chibi
+  face:
+    eyes: auto
+    brows: auto
+    mouth: auto
+    blush: true
+  hair:
+    - from: mesh
+game:
+  tris: 40000
+  lods: []
+  texture: 2048
+  project: true
+  rig: true
+  chains: [skirt]
+  expressions: [visemes, arkit]
+  look: toon
+  clips: []
+  export: [glb, vrm]
+  authors: ["yldm-ai"]

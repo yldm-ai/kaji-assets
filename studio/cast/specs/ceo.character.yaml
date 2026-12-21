@@ -1,0 +1,48 @@
+# Kaji Studio cast spec: ceo (06-Moon)
+# Runtime alignment: TOP=1.900m, SOLE=0.004m, SHOULDER=0.208m (broad), hero only
+version: 1
+name: ceo
+description: Moonlit celestial noble chibi leader with serene lavender-blue eyes and a poised gentle expression, standing in a neutral symmetrical A-Pose with empty relaxed hands and separated fingers.
+style: anime chibi game character, cel shaded, soft hand-painted Art Nouveau studio palette, clean silhouette
+height: 1.9
+pose: a
+views: [front, back, left, right]
+palette: ["#252c54", "#35467d", "#b5eaff", "#e6e2f5", "#f6bd60", "#f8f6fc"]
+hair: long wavy moonlit pale silver-lavender hair with delicate side locks, a white lace headpiece, and a midnight-navy ribbon bow with gold star enamel hairpin
+outfit:
+  - midnight-navy velvet bodice with ivory ruffled collar and blue satin ribbon bow
+  - short midnight-navy starry capelet with subtle brushed-brass star filigree trim
+  - layered midnight-navy outer skirt with gold celestial embroidery over tiered white ruffled lace petticoat
+  - crisp white knee-high stockings
+  - dark navy Mary Jane strap shoes
+props: []
+avoid:
+  - held props
+  - baton or scroll in hands
+  - weapons
+  - asymmetric pose
+  - fused hands or fingers
+  - duplicate emissive glow
+  - base pedestal
+parts:
+  body:
+    template: anime-chibi
+  face:
+    eyes: auto
+    brows: auto
+    mouth: auto
+    blush: true
+  hair:
+    - from: mesh
+game:
+  tris: 40000
+  lods: []
+  texture: 2048
+  project: true
+  rig: true
+  chains: [skirt]
+  expressions: [visemes, arkit]
+  look: toon
+  clips: []
+  export: [glb, vrm]
+  authors: ["yldm-ai"]

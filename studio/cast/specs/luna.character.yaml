@@ -1,0 +1,49 @@
+# Kaji Studio cast spec: luna (03-Frost)
+# Runtime alignment: TOP=1.8885m, SOLE=0.004m, SHOULDER=0.166m (slender), hero + staff
+version: 1
+name: luna
+description: Frost dragon maiden chibi with luminous amethyst-violet eyes and a composed ethereal expression, standing in a neutral symmetrical A-Pose with empty relaxed hands and separated fingers.
+style: anime chibi game character, cel shaded, soft hand-painted Art Nouveau studio palette, clean silhouette
+height: 1.8885
+pose: a
+views: [front, back, left, right]
+palette: ["#f5f4fa", "#d8d4eb", "#7968bb", "#e7cfff", "#b7b9cc"]
+hair: long snowy-white layered hair with a curved top ahoge, small sculpted pearl-white dragon horns, and a lavender-enamel gold star hairpin
+outfit:
+  - pearl-white and pale-silver layered frost gown with delicate ruffled side drapes and silver-filigree hip clasps
+  - detached sheer ivory-white flowing bell sleeves
+  - small translucent ice-white dragon wings on the upper back and a pale lavender-white scaled tail behind the skirt
+  - sheer pale-ivory stockings with silver ankle straps
+  - pearl-white low-heeled slippers
+props: []
+avoid:
+  - held wand
+  - floating spirit prop
+  - held props
+  - weapons
+  - asymmetric pose
+  - fused hands or fingers
+  - duplicate emissive glow
+  - base pedestal
+parts:
+  body:
+    template: anime-chibi
+  face:
+    eyes: auto
+    brows: auto
+    mouth: auto
+    blush: true
+  hair:
+    - from: mesh
+game:
+  tris: 40000
+  lods: []
+  texture: 2048
+  project: true
+  rig: true
+  chains: [skirt]
+  expressions: [visemes, arkit]
+  look: toon
+  clips: []
+  export: [glb, vrm]
+  authors: ["yldm-ai"]
