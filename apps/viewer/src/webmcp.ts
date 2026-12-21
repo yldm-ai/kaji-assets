@@ -121,6 +121,47 @@ const idList = {
   uniqueItems: true,
 } as const;
 const definitions = {
+  mesh: tool(
+    "mesh",
+    "Inspect a mesh primitive, vertex, UV and skin weights. Primitive and vertex indexes start at zero.",
+    { id: str, primitive: numberField(0, 100000, true), vertex: numberField(0, 100000000, true) },
+    ["id"],
+    true,
+  ),
+  edit_mesh: tool(
+    "edit_mesh",
+    "Move a vertex, edit UV or assign normalized skin weight by joint index. Bind creates a two-joint rig on a single unskinned mesh.",
+    {
+      id: str,
+      action: choice(["update", "bind"]),
+      primitive: numberField(0, 100000, true),
+      vertex: numberField(0, 100000000, true),
+      x: numberField(-10000, 10000),
+      y: numberField(-10000, 10000),
+      z: numberField(-10000, 10000),
+      u: numberField(-10000, 10000),
+      v: numberField(-10000, 10000),
+      joint: numberField(0, 65535, true),
+      weight: numberField(0, 1),
+    },
+    ["id", "action", "primitive"],
+  ),
+  timeline: tool(
+    "timeline",
+    "Read, play, seek, delete or set rotation keys. Time in seconds and XYZ rotation offsets in degrees. Node ID comes from kaji_model.",
+    {
+      id: str,
+      action: choice(["read", "set", "remove", "seek", "play"]),
+      name: str,
+      node: numberField(0, 100000, true),
+      time: numberField(0, 600),
+      x: numberField(-180, 180),
+      y: numberField(-180, 180),
+      z: numberField(-180, 180),
+      interpolation: choice(["LINEAR", "STEP"]),
+    },
+    ["id", "action"],
+  ),
   image: tool("image", "Read active raster image size and readiness.", {}, [], true),
   edit_image: tool(
     "edit_image",
@@ -480,6 +521,8 @@ export function useWebTools(handlers: Handlers, assetId?: string) {
   }, [assetId]);
 }
 
+export type MeshInput = Parameters<NonNullable<Handlers["edit_mesh"]>>[0];
+export type TimelineInput = Parameters<NonNullable<Handlers["timeline"]>>[0];
 export type LayoutInput = Parameters<NonNullable<Handlers["edit_layout"]>>[0];
 export type BatchInput = Parameters<NonNullable<Handlers["batch_furniture"]>>[0];
 export type MapCameraInput = Parameters<NonNullable<Handlers["map_camera"]>>[0];

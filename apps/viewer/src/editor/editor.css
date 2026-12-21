@@ -490,3 +490,15 @@
 .author-controls .edit-row button {
   flex: 1;
 }
+
+.author-fold {
+  border-top: 1px solid var(--line);
+}
+.author-fold summary {
+  padding: 14px 18px;
+  cursor: pointer;
+  font-weight: 550;
+}
+.author-fold[open] summary {
+  color: #bdc5ff;
+}
