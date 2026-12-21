@@ -1,8 +1,8 @@
 # Kaji Assets
 
-Private source artwork, 3D meshes, reproducible Studio build scripts, and local asset browser for [Kaji](https://github.com/yldm-ai/kaji).
+Source artwork, 3D meshes, reproducible Studio build scripts, and local asset browser for [Kaji](https://github.com/yldm-ai/kaji).
 
-Building and running Kaji does **not** require access to this repository—the main repository ships prebuilt runtime models and illustrations under `apps/kaji/internal/ui/`. Access to `yldm-ai/kaji-assets` is only needed to inspect source assets, verify source integrity, or rebuild and update Studio artwork.
+Building and running Kaji does **not** require cloning this repository—the main repository ships prebuilt runtime models and illustrations under `apps/kaji/internal/ui/`. This repository is used to inspect source assets, verify source integrity, or rebuild and update Studio artwork.
 
 ## Monorepo Layout
 
@@ -93,3 +93,7 @@ Note that `assets/studio/rebuild.py` always checks out the exact `REVISION` comm
 3. Run `make check && pnpm test && make rebuild` and inspect updated models in `make dev`.
 4. Commit and open a pull request on `yldm-ai/kaji-assets`.
 5. In `yldm-ai/kaji`, update `REVISION` in `assets/studio/rebuild.py` to the new commit SHA and run `KAJI_ASSETS=../kaji-assets python3 assets/studio/rebuild.py --write`.
+
+## License
+
+Code, build scripts, and viewer packages are licensed under the MIT License. Source artwork, 3D meshes, and brand marks are All Rights Reserved. See [LICENSE](./LICENSE) for details.
