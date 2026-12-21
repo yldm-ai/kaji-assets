@@ -3,6 +3,7 @@ import { copyFile, mkdir, stat, writeFile } from "node:fs/promises";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import type { AssetEntry } from "@kaji-assets/catalog/types";
 import { resolveAssetFile, scanCatalog } from "@kaji-assets/catalog/scan";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
@@ -87,10 +88,114 @@ function createAssetMiddleware() {
   };
 }
 
+async function exportStaticPages(): Promise<void> {
+  const snapshot = await scanCatalog(repoRoot);
+  await mkdir(pagesOutDir, { recursive: true });
+  await writeFile(path.join(pagesOutDir, ".nojekyll"), "");
+
+  const [
+    { NodeIO },
+    { ALL_EXTENSIONS },
+    { meshopt, textureCompress },
+    { MeshoptEncoder },
+    { default: sharp },
+  ] = await Promise.all([
+    import("@gltf-transform/core"),
+    import("@gltf-transform/extensions"),
+    import("@gltf-transform/functions"),
+    import("meshoptimizer"),
+    import("sharp"),
+  ]);
+
+  await MeshoptEncoder.ready;
+
+  const glbEntries: AssetEntry[] = [];
+  for (const entry of snapshot.assets) {
+    const src = resolveAssetFile(repoRoot, entry.relativePath);
+    if (!src) continue;
+    const dest = path.join(pagesOutDir, "files", ...entry.relativePath.split("/"));
+    await mkdir(path.dirname(dest), { recursive: true });
+    await copyFile(src, dest);
+    if (entry.kind === "glb") {
+      glbEntries.push(entry);
+    }
+  }
+
+  let totalRawGlb = 0;
+  let totalPreviewGlb = 0;
+  const concurrency = 4;
+  let cursor = 0;
+
+  const workers = Array.from({ length: Math.min(concurrency, glbEntries.length) }, async () => {
+    const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({
+      "meshopt.encoder": MeshoptEncoder,
+    });
+    while (cursor < glbEntries.length) {
+      const entry = glbEntries[cursor++];
+      if (!entry) break;
+      const src = resolveAssetFile(repoRoot, entry.relativePath);
+      if (!src) continue;
+      totalRawGlb += entry.bytes;
+      try {
+        const doc = await io.read(src);
+        await doc.transform(
+          textureCompress({
+            encoder: sharp,
+            targetFormat: "webp",
+            resize: [1024, 1024],
+            quality: 82,
+          }),
+          meshopt({
+            encoder: MeshoptEncoder,
+            level: "medium",
+          }),
+        );
+        const compressed = await io.writeBinary(doc);
+        if (compressed.byteLength < entry.bytes) {
+          const previewDest = path.join(pagesOutDir, "preview", ...entry.relativePath.split("/"));
+          await mkdir(path.dirname(previewDest), { recursive: true });
+          await writeFile(previewDest, compressed);
+          entry.previewBytes = compressed.byteLength;
+          totalPreviewGlb += compressed.byteLength;
+        } else {
+          totalPreviewGlb += entry.bytes;
+        }
+      } catch (err) {
+        totalPreviewGlb += entry.bytes;
+        console.warn(`Preview optimization skipped for ${entry.relativePath}:`, err);
+      }
+    }
+  });
+
+  await Promise.all(workers);
+  await writeFile(path.join(pagesOutDir, "catalog.json"), JSON.stringify(snapshot));
+
+  const rawMb = (totalRawGlb / (1024 * 1024)).toFixed(1);
+  const previewMb = (totalPreviewGlb / (1024 * 1024)).toFixed(1);
+  console.log(
+    `Exported ${snapshot.assets.length} static assets to ${pagesOutDir} (GLB preview: ${rawMb} MB -> ${previewMb} MB)`,
+  );
+}
+
 function kajiAssetsPlugin(): Plugin {
   const middleware = createAssetMiddleware();
   return {
     name: "kaji-assets-server",
+    transformIndexHtml() {
+      if (!isStaticExport) return;
+      return [
+        {
+          tag: "link",
+          attrs: {
+            rel: "preload",
+            href: "./catalog.json",
+            as: "fetch",
+            crossorigin: "anonymous",
+          },
+          injectTo: "head",
+        },
+      ];
+    },
     configureServer(server) {
       server.middlewares.use(middleware);
     },
@@ -99,18 +204,7 @@ function kajiAssetsPlugin(): Plugin {
     },
     async closeBundle() {
       if (!isStaticExport) return;
-      const snapshot = await scanCatalog(repoRoot);
-      await mkdir(pagesOutDir, { recursive: true });
-      await writeFile(path.join(pagesOutDir, "catalog.json"), JSON.stringify(snapshot));
-      await writeFile(path.join(pagesOutDir, ".nojekyll"), "");
-      for (const entry of snapshot.assets) {
-        const src = resolveAssetFile(repoRoot, entry.relativePath);
-        if (!src) continue;
-        const dest = path.join(pagesOutDir, "files", ...entry.relativePath.split("/"));
-        await mkdir(path.dirname(dest), { recursive: true });
-        await copyFile(src, dest);
-      }
-      console.log(`Exported ${snapshot.assets.length} static assets to ${pagesOutDir}`);
+      await exportStaticPages();
     },
   };
 }

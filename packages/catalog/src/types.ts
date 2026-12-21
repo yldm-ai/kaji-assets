@@ -55,6 +55,7 @@ export interface AssetEntry {
   kind: AssetKind;
   relativePath: string;
   bytes: number;
+  previewBytes?: number;
   modifiedAt: string;
   manifest?: ManifestRecord;
   glb?: GlbStats;
