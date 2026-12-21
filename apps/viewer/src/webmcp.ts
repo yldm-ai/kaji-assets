@@ -390,6 +390,7 @@ export function useWebTools(handlers: Handlers, assetId?: string) {
   }, [assetId]);
 }
 
+export type BatchInput = Parameters<NonNullable<Handlers["batch_furniture"]>>[0];
 export type MapCameraInput = Parameters<NonNullable<Handlers["map_camera"]>>[0];
 export type ViewportInput = Parameters<NonNullable<Handlers["viewport"]>>[0];
 export function checkFields(input: object, allowed: string[]) {

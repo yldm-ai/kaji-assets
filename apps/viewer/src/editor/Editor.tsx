@@ -1,3 +1,4 @@
+import { validateText } from "./validate.ts";
 import { useCallback, useEffect, useState } from "react";
 import type { AssetEntry } from "@kaji-assets/catalog/types";
 import { Box, Palette, FileText } from "lucide-react";
@@ -186,19 +187,14 @@ function DocumentEditor({ asset, onClose, text }: AssetProps & { text: string })
       const next = current.slice(0, at) + replacement + current.slice(at + find.length);
       if (!next.trim() || next === current)
         throw new Error("Edit must change the file and leave content");
-      if (filename.endsWith(".json")) JSON.parse(next);
+      const problem = validateText(filename, next);
+      if (problem) throw new Error(t[problem]);
       change(next);
       return { id, offset: at, length: next.length };
     },
   });
-  let error = "";
-  if (filename.endsWith(".json")) {
-    try {
-      JSON.parse(current);
-    } catch {
-      error = t.invalid;
-    }
-  }
+  const problem = validateText(filename, current);
+  const error = problem ? t[problem] : "";
   return (
     <>
       <EditorBar

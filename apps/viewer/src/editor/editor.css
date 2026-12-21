@@ -378,3 +378,28 @@
     display: none;
   }
 }
+
+.advanced summary {
+  padding: 13px 19px;
+  color: var(--muted);
+  font-size: 13px;
+  cursor: pointer;
+  border-top: 1px solid var(--line);
+}
+.advanced[open] summary,
+.advanced summary:hover {
+  color: var(--accent);
+}
+.batch-list {
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+  max-height: 160px;
+  overflow: auto;
+}
+.batch-list label {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 26px;
+}

@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { Armchair, Copy, Grid2x2, Lock, Orbit, Plus, RotateCcw, Trash2 } from "lucide-react";
 import { useMessages } from "../i18n.ts";
-import { useWebTools, transformPatch } from "../webmcp.ts";
+import { useWebTools, transformPatch, type BatchInput } from "../webmcp.ts";
 import { displayName } from "../library.ts";
 import { createMapRenderer } from "../maps/mapRenderer.ts";
 import { levels, type Level, type MapRoute } from "../maps/mapScene.ts";
 import scene from "../maps/scene.json";
 import {
+  batchFurniture,
   initialOffice,
   exportOffice,
   isLocked,
@@ -159,7 +160,31 @@ export function OfficeEditor({ map, onClose }: { map: MapRoute; onClose: () => v
     change(list);
     select(firstIn(list, item.room)?.id ?? "");
   }
+  const [checked, check] = useState<string[]>([]);
+  const [destination, setDestination] = useState("floor");
+  const ids = checked.filter((id) => current.some((item) => item.id === id && !isLocked(item)));
+  function batch(input: BatchInput) {
+    const result = batchFurniture(current, input);
+    change(result.items);
+    const first = result.changed[0];
+    if (first) {
+      openRoom(first.room);
+      select(first.id);
+    }
+    check(result.changed.map((item) => item.id));
+    return { affected: input.ids?.length, items: result.changed };
+  }
   useWebTools({
+    batch_furniture: batch,
+    map_camera: (input) => {
+      if (input.retry) {
+        retry((n) => n + 1);
+        return { retrying: true };
+      }
+      if (!engine.current) throw new Error("Map unavailable");
+      if (input.reset) engine.current.focus({ level, room: focusRoom }, view);
+      return { level, view, status, ...engine.current.cameraControl(input) };
+    },
     furniture: ({ room = activeRoom }) => {
       if (!roomIds.includes(room)) throw new Error("Unknown room");
       return {
@@ -365,6 +390,67 @@ export function OfficeEditor({ map, onClose }: { map: MapRoute; onClose: () => v
               />
             </>
           )}
+          <details className="advanced">
+            <summary>
+              {m.batch} · {ids.length}
+            </summary>
+            <fieldset>
+              <div className="batch-list">
+                {current
+                  .filter((p) => p.room === activeRoom && !isLocked(p))
+                  .map((p) => (
+                    <label key={p.id}>
+                      <input
+                        type="checkbox"
+                        checked={ids.includes(p.id)}
+                        onChange={(event) =>
+                          check(
+                            event.target.checked ? [...ids, p.id] : ids.filter((k) => k !== p.id),
+                          )
+                        }
+                      />
+                      {name(p.model)} · {p.id.split("_").pop()}
+                    </label>
+                  ))}
+              </div>
+              <div className="edit-row">
+                <select
+                  aria-label={m.moveTo}
+                  value={destination}
+                  onChange={(e) => setDestination(e.target.value)}
+                >
+                  {roomIds.map((id) => (
+                    <option key={id} value={id}>
+                      {roomLabel(id)}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  className="add-item"
+                  disabled={!ids.length}
+                  onClick={() => batch({ ids, action: "update", room: destination })}
+                >
+                  {m.moveTo}
+                </button>
+                <button
+                  className="icon"
+                  disabled={!ids.length || ids.length + current.length > 1000}
+                  title={m.duplicate}
+                  onClick={() => batch({ ids, action: "duplicate", dx: 0, dz: 0 })}
+                >
+                  <Copy />
+                </button>
+                <button
+                  className="icon delete-item"
+                  disabled={!ids.length}
+                  title={m.remove}
+                  onClick={() => batch({ ids, action: "delete" })}
+                >
+                  <Trash2 />
+                </button>
+              </div>
+            </fieldset>
+          </details>
           <label className="snap-toggle">
             <input type="checkbox" checked={snap} onChange={(e) => setSnap(e.target.checked)} />
             {m.snap} · 0.1 m

@@ -1,12 +1,29 @@
+import { validateText } from "./validate.ts";
 import { describe, it, expect } from "vite-plus/test";
 import { readFileSync } from "node:fs";
 import { WebIO } from "@gltf-transform/core";
 import { ALL_EXTENSIONS } from "@gltf-transform/extensions";
 import { initialModel, writeModel } from "./model.ts";
-import { initialOffice, exportOffice, isLocked, validOffice } from "./office.ts";
+import { batchFurniture, initialOffice, exportOffice, isLocked, validOffice } from "./office.ts";
 import scene from "../maps/scene.json";
 
 describe("office editing", () => {
+  it("moves sets across rooms atomically, including regenerated IDs", () => {
+    const group = initialOffice.filter((p) => !isLocked(p) && p.room !== "design").slice(0, 2);
+    const ids = group.map((i) => i.id);
+    const next = batchFurniture(initialOffice, { ids, action: "update", room: "design", dx: 0.4 });
+    expect(next.items).toHaveLength(initialOffice.length);
+    expect(next.changed.every((p) => p.id.startsWith("prop_design_"))).toBe(true);
+    expect(next.changed[0].x).toBeCloseTo(group[0].x + 0.4);
+    expect(validOffice(next.items)).toBe(true);
+    expect(() =>
+      batchFurniture(initialOffice, { ids: [...ids, "prop_floor_3"], action: "delete" }),
+    ).toThrow();
+    expect(() =>
+      batchFurniture(initialOffice, { ids, room: "unknown", action: "update" }),
+    ).toThrow();
+    expect(initialOffice).toHaveLength(117);
+  });
   it("matches the baked map and keeps game-linked placements", () => {
     expect(initialOffice).toHaveLength(117);
     expect(validOffice(initialOffice)).toBe(true);
@@ -67,5 +84,26 @@ describe("original GLB editing", () => {
     expect(next.listTextures()[0].getImage()?.byteLength).toBe(
       root.listTextures()[0].getImage()?.byteLength,
     );
+  });
+});
+
+describe("text validation", () => {
+  it("validates original YAML and rejects duplicate keys, invalid nodes and malformed data", () => {
+    for (const path of [
+      "studio/office.scene.yaml",
+      "runtime/studio/office.scene.yaml",
+      ...["desk", "board", "monitor", "shelf"].map((n) => "studio/models/props/" + n + ".cad.yaml"),
+    ]) {
+      expect(
+        validateText(path, readFileSync(new URL("../../../../" + path, import.meta.url), "utf8")),
+        path,
+      ).toBeUndefined();
+    }
+    expect(validateText("x.yaml", "version: 1\nversion: 2")).toBe("invalidYaml");
+    expect(validateText("x.scene.yaml", "version: 4\nlayers: [{objects: [{x: bad}]}]")).toBe(
+      "invalidScene",
+    );
+    expect(validateText("x.yaml", "a: [")).toBe("invalidYaml");
+    expect(validateText("x.json", "{")).toBe("invalid");
   });
 });

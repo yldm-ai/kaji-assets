@@ -12,10 +12,12 @@
   },
   "dependencies": {
     "@kaji-assets/catalog": "workspace:*",
+    "fflate": "catalog:",
     "lucide-react": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:",
-    "three": "catalog:"
+    "three": "catalog:",
+    "yaml": "catalog:"
   },
   "devDependencies": {
     "@gltf-transform/core": "catalog:",

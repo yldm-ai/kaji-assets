@@ -1,3 +1,4 @@
+import type { BatchInput } from "../webmcp.ts";
 import source from "./office.json";
 import { validTransform, type Transform } from "./model.ts";
 
@@ -92,4 +93,48 @@ export function exportOffice(items: Furniture[]) {
   }
   // JSON is a YAML subset accepted by Kaji's sceneformat parser.
   return JSON.stringify(output, null, 2) + "\n";
+}
+
+export function batchFurniture(current: Furniture[], input: BatchInput) {
+  const { ids, action, room, dx, dy, dz, scale, rotation } = input;
+  const selected = new Set(ids);
+  const source = current.filter((p) => selected.has(p.id));
+  if (!action || !ids?.length || ids.length !== source.length || source.some(isLocked))
+    throw new Error("Unknown, duplicate or locked furniture");
+  if (room !== undefined && !roomIds.includes(room)) throw new Error("Unknown room");
+  if (action === "delete") {
+    if (Object.keys(input).some((key) => key !== "ids" && key !== "action"))
+      throw new Error("Delete only takes IDs");
+    return { items: current.filter((p) => !selected.has(p.id)), changed: [] };
+  }
+  const used = new Set(current.map((p) => p.id));
+  const copy = action === "duplicate";
+  const changed = source.map((p) => {
+    const target = room ?? p.room;
+    let id = p.id;
+    if (copy || target !== p.room) {
+      let i = 0;
+      do {
+        id = "prop_" + target + "_" + i++;
+      } while (used.has(id));
+      used.add(id);
+    }
+    const next = {
+      ...p,
+      id,
+      room: target,
+      x: p.x + (dx ?? (copy ? 0.4 : 0)),
+      y: p.y + (dy ?? 0),
+      z: p.z + (dz ?? (copy ? 0.4 : 0)),
+      scale: scale ?? p.scale,
+      yaw: rotation === undefined ? p.yaw : (rotation * Math.PI) / 180,
+    };
+    if ([next.x, next.y, next.z].some((n) => Math.abs(n) > 100))
+      throw new Error("Position outside editor bounds");
+    return next;
+  });
+  const replacements = new Map(source.map((p, i) => [p.id, changed[i]]));
+  const items = copy ? [...current, ...changed] : current.map((p) => replacements.get(p.id) ?? p);
+  if (!validOffice(items)) throw new Error("Invalid furniture batch or too many items");
+  return { items, changed };
 }
