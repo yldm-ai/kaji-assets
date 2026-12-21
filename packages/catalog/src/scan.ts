@@ -201,6 +201,34 @@ export async function scanCatalog(repoRoot: string): Promise<CatalogSnapshot> {
     assets.push(...entries);
   }
 
+  const library = "studio/library/files";
+  for (const name of await listFiles(path.join(root, library))) {
+    const ext = path.extname(name).toLowerCase();
+    const kind =
+      ext === ".glb"
+        ? "glb"
+        : IMAGE_EXTENSIONS.has(ext) && ext !== ".svg"
+          ? "image"
+          : [".json", ".yaml", ".yml", ".md", ".txt"].includes(ext)
+            ? "text"
+            : null;
+    if (!kind) continue;
+    const id = library + "/" + name;
+    const file = path.join(root, id);
+    const info = await stat(file);
+    assets.push({
+      id,
+      relativePath: id,
+      name: path.parse(name).name,
+      kind,
+      category: kind === "glb" ? "props" : kind === "image" ? "art" : "documents",
+      bytes: info.size,
+      modifiedAt: info.mtime.toISOString(),
+      contentHash: await hashFile(file),
+      glb: kind === "glb" ? await readGlbStatsFromFile(file) : undefined,
+    });
+  }
+
   const buildModelsRel = "build/studio/models";
   const hasBuildDir = await exists(path.join(root, buildModelsRel));
 

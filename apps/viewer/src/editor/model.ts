@@ -1,3 +1,4 @@
+import { applyGeometry, validGeometry, type Geometry } from "./geometry.ts";
 import {
   Color,
   Mesh,
@@ -16,7 +17,35 @@ export type Transform = { x: number; y: number; z: number; yaw: number; scale: n
 export type Joint = { id: number; parentId?: number; name: string; bone: boolean };
 export type Angles = { x: number; y: number; z: number };
 export type Finish = { texture?: string; color?: string; roughness?: number; metalness?: number };
+export type Keyframe = Angles & { node: number; time: number };
+export type Timeline = { name: string; frames: Keyframe[]; interpolation: "LINEAR" | "STEP" };
+export function validTimeline(t: Timeline) {
+  return (
+    !!t &&
+    typeof t.name === "string" &&
+    !!t.name.trim() &&
+    t.name.length <= 80 &&
+    ["LINEAR", "STEP"].includes(t.interpolation) &&
+    Array.isArray(t.frames) &&
+    t.frames.length <= 2000 &&
+    t.frames.every(
+      (f, i) =>
+        f &&
+        Number.isSafeInteger(f.node) &&
+        f.node >= 0 &&
+        Number.isFinite(f.time) &&
+        f.time >= 0 &&
+        f.time <= 600 &&
+        [f.x, f.y, f.z].every((n) => Number.isFinite(n) && Math.abs(n) <= 180) &&
+        (i === 0 || f.time >= t.frames[i - 1].time),
+    ) &&
+    new Set(t.frames.map((f) => f.node + "@" + Math.fround(f.time))).size === t.frames.length
+  );
+}
 export type ModelEdit = Transform & {
+  geometry?: Geometry;
+  timeline?: Timeline;
+  cursor?: number;
   materials: Record<number, Finish>;
   pose?: Record<number, Angles>;
   duration?: number;
@@ -65,6 +94,8 @@ function rotated(start: Quaternion, angles: Angles) {
 export function validModel(value: ModelEdit) {
   return (
     !!value &&
+    (value.timeline === undefined || validTimeline(value.timeline)) &&
+    (value.geometry === undefined || validGeometry(value.geometry)) &&
     validTransform(value) &&
     (value.duration === undefined ||
       (Number.isFinite(value.duration) &&
@@ -93,7 +124,7 @@ export function validModel(value: ModelEdit) {
 
 export function editableSurfaces(gltf: GLTF, redraw: () => void) {
   const nodes: Joint[] = [];
-  const pose: Array<(edit: ModelEdit, weight: number) => void> = [];
+  const pose: Array<(edit: ModelEdit, weight: number, time: number) => void> = [];
   const release: Array<() => void> = [];
   let frame = 0;
   const surfaces = new Map<number, Surface>();
@@ -111,7 +142,19 @@ export function editableSurfaces(gltf: GLTF, redraw: () => void) {
         bone: obj instanceof Bone,
       });
       const start = obj.quaternion.clone();
-      pose.push((edit, weight) => {
+      pose.push((edit, weight, time) => {
+        const track = edit.timeline?.frames.filter((f) => f.node === node);
+        if (track?.length) {
+          const prev = track.findLast((f) => f.time <= time) ?? track[0];
+          const next = track.find((f) => f.time > time);
+          obj.quaternion.copy(rotated(start, prev));
+          if (next && next !== prev && edit.timeline?.interpolation === "LINEAR")
+            obj.quaternion.slerp(
+              rotated(start, next),
+              (time - prev.time) / (next.time - prev.time),
+            );
+          return;
+        }
         const angle = edit.pose?.[node];
         obj.quaternion.copy(start);
         if (angle) obj.quaternion.slerp(rotated(start, angle), weight);
@@ -183,9 +226,12 @@ export function editableSurfaces(gltf: GLTF, redraw: () => void) {
         const weight = duration
           ? 1 - Math.abs(2 * (((now - start) / (1000 * duration)) % 1) - 1)
           : 1;
-        pose.forEach((fn) => fn(edit, weight));
+        const length = edit.timeline?.frames.at(-1)?.time ?? 0;
+        const time = edit.cursor ?? (length ? ((now - start) / 1000) % length : 0);
+        pose.forEach((fn) => fn(edit, weight, time));
         redraw();
-        if (duration) frame = requestAnimationFrame(sample);
+        if (duration || (length && edit.cursor === undefined))
+          frame = requestAnimationFrame(sample);
       }
       sample(start);
     },
@@ -204,6 +250,7 @@ export async function writeModel(original: Uint8Array, edit: ModelEdit) {
   ]);
   const io = new WebIO().registerExtensions(ALL_EXTENSIONS);
   const doc = await io.readBinary(original);
+  if (edit.geometry) applyGeometry(doc, edit.geometry);
   const root = doc.getRoot();
   if (edit.x || edit.y || edit.z || edit.yaw || edit.scale !== 1) {
     const half = edit.yaw / 2;
@@ -239,6 +286,40 @@ export async function writeModel(original: Uint8Array, edit: ModelEdit) {
     if (m.roughness !== undefined) mat.setRoughnessFactor(m.roughness);
     if (m.metalness !== undefined) mat.setMetallicFactor(m.metalness);
   }
+  const timeline = edit.timeline;
+  if (timeline?.frames.length) {
+    const animation = doc.createAnimation(timeline.name);
+    for (const index of new Set(timeline.frames.map((f) => f.node))) {
+      const node = root.listNodes()[index];
+      if (!node) throw new Error("Unknown keyframe node");
+      const rest = new Quaternion(...node.getRotation());
+      const frames = timeline.frames.filter((f) => f.node === index);
+      const times = doc
+        .createAccessor()
+        .setBuffer(root.listBuffers()[0])
+        .setType("SCALAR")
+        .setArray(new Float32Array(frames.map((f) => f.time)));
+      const rotations = doc
+        .createAccessor()
+        .setBuffer(root.listBuffers()[0])
+        .setType("VEC4")
+        .setArray(new Float32Array(frames.flatMap((f) => rotated(rest, f).toArray())));
+      const sampler = doc
+        .createAnimationSampler()
+        .setInput(times)
+        .setOutput(rotations)
+        .setInterpolation(timeline.interpolation);
+      animation
+        .addSampler(sampler)
+        .addChannel(
+          doc
+            .createAnimationChannel()
+            .setTargetNode(node)
+            .setTargetPath("rotation")
+            .setSampler(sampler),
+        );
+    }
+  }
   const duration = edit.duration;
   const clip = duration ? doc.createAnimation("Kaji Pose") : undefined;
   const buffer = root.listBuffers()[0];
@@ -250,6 +331,7 @@ export async function writeModel(original: Uint8Array, edit: ModelEdit) {
         .setBuffer(buffer)
     : undefined;
   for (const [key, angles] of Object.entries(edit.pose ?? {})) {
+    if (timeline?.frames.some((f) => f.node === Number(key))) continue;
     const node = root.listNodes()[Number(key)];
     if (!node) throw new Error("Unknown pose node");
     const rest = node.getRotation();

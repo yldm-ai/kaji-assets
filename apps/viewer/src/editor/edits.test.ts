@@ -1,3 +1,5 @@
+import { Document } from "@gltf-transform/core";
+import { vertexData } from "./geometry.ts";
 import { validateText } from "./validate.ts";
 import { describe, it, expect } from "vite-plus/test";
 import { readFileSync } from "node:fs";
@@ -143,4 +145,42 @@ describe("text validation", () => {
     expect(validateText("x.yaml", "a: [")).toBe("invalidYaml");
     expect(validateText("x.json", "{")).toBe("invalid");
   });
+});
+
+it("writes an editable two-joint rig, normalized weights, UVs and custom key times", async () => {
+  const doc = new Document();
+  const buffer = doc.createBuffer();
+  const points = doc
+    .createAccessor()
+    .setBuffer(buffer)
+    .setType("VEC3")
+    .setArray(new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]));
+  const mesh = doc
+    .createMesh()
+    .addPrimitive(doc.createPrimitive().setAttribute("POSITION", points));
+  doc.createScene().addChild(doc.createNode().setMesh(mesh));
+  const io = new WebIO();
+  const bytes = await io.writeBinary(doc);
+  const result = await io.readBinary(
+    await writeModel(bytes, {
+      ...initialModel,
+      geometry: {
+        bindings: [0],
+        edits: [{ primitive: 0, vertex: 0, u: 0.25, x: 0.5, joint: 1, weight: 0.75 }],
+      },
+      timeline: {
+        name: "Wave",
+        interpolation: "STEP",
+        frames: [0, 0.25, 1, 2].map((time) => ({ node: 2, time, x: 0, y: 0, z: time * 30 })),
+      },
+    }),
+  );
+  const v = vertexData(result, 0, 0);
+  expect(v.uv).toEqual([0.25, 0]);
+  expect(v.weights).toEqual([0.75, 0.25, 0, 0]);
+  expect(v.position[0]).toBe(0.5);
+  const clip = result.getRoot().listAnimations()[0];
+  expect(clip.getName()).toBe("Wave");
+  expect(clip.listChannels()[0].getTargetNode()?.getName()).toBe("Tip_0");
+  expect(Array.from(clip.listSamplers()[0].getInput()!.getArray()!)).toEqual([0, 0.25, 1, 2]);
 });

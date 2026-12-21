@@ -1,3 +1,5 @@
+import { studioCode } from "./pairing.ts";
+import { persist, listLocal, versions, checkpoint, restore, blankFile } from "./vault.ts";
 import type { AssetEntry, CatalogSnapshot } from "@kaji-assets/catalog/types";
 import {
   ArrowLeftRight,
@@ -342,8 +344,17 @@ export function App() {
     setLoading(true);
     setError(null);
     try {
-      const next = await fetchCatalog(signal);
-      if (!signal.aborted) setCatalog(next);
+      const [next, local] = await Promise.all([
+        fetchCatalog(signal),
+        listLocal().catch(() => null),
+      ]);
+      if (!signal.aborted) {
+        if (local) {
+          attachFiles(local);
+          setImports(local.map((f) => f.entry));
+        }
+        setCatalog(next);
+      }
     } catch (err) {
       if (!signal.aborted) setError(err instanceof Error ? err.message : "");
     } finally {
@@ -502,6 +513,7 @@ export function App() {
     if (!catalog) throw new Error("Catalog unavailable");
     const results = await (await import("./transfer.ts")).readImports(files);
     signal?.throwIfAborted();
+    await persist(results);
     attachFiles(results);
     const entries = results.map((r) => r.entry);
     const ids = entries.map((a) => a.id);
@@ -513,10 +525,48 @@ export function App() {
     setSelectedId(ids[0]);
     return { ids };
   }
+  async function manageVersion(id: string, action: string, key?: string) {
+    const entry = byId(id);
+    if (action === "list") return { items: await versions(entry) };
+    if (action === "save") return checkpoint(entry);
+    if (editing || action !== "restore" || !key)
+      throw new Error("Close the editor and select a version");
+    const file = await restore(entry, key);
+    if (file) {
+      attachFiles([file]);
+      setImports((list) => list.map((a) => (a.id === id ? file.entry : a)));
+    }
+    openToolView(null, !entry.relativePath.toLowerCase().endsWith(".svg"));
+    resetFilters();
+    setRuntime(entry.category === "runtime");
+    setReferenceId(null);
+    setSelectedId(id);
+    return { restored: id };
+  }
+  async function create(name: string, width?: number, height?: number) {
+    if (catalog?.assets.some((a) => a.id === "imports/" + name))
+      throw new Error("Name already exists");
+    return addFiles([await blankFile(name, width, height)]);
+  }
   useWebTools({
+    create: ({ name, width, height }) => create(name!, width, height),
+    versions: ({ id, action, key }) => manageVersion(id!, action!, key),
     import_assets: async ({ name, data }, signal) => {
       const { decodeData } = await import("./transfer.ts");
       return addFiles([new File([decodeData(data!)], name!)], signal);
+    },
+    sync: async ({ action, ids = [], edited = true, scenes = false, replace }, signal) => {
+      const entries = ids.map(byId);
+      if (replace && byId(replace).kind !== entries[0]?.kind)
+        throw new Error("Incompatible target");
+      return (await import("./transfer.ts")).syncStudio(
+        action!,
+        entries,
+        edited,
+        scenes,
+        signal,
+        replace,
+      );
     },
     export_batch: async ({ ids = [], edited = true, scenes = false }, signal) =>
       (await import("./transfer.ts")).exportAssets(ids.map(byId), edited, scenes, signal),
@@ -618,6 +668,7 @@ export function App() {
     status: () => ({
       loading,
       available: activeToolNames(),
+      localStudio: !!studioCode(),
       language,
       library: {
         scope: runtime ? "runtime" : "source",
@@ -666,7 +717,8 @@ export function App() {
         (edit || compareId === id || !catalog?.assets.some((a) => a.id === compareId))
       )
         throw new Error("Comparison requires a different valid ID in preview mode");
-      if (edit && asset.kind === "image") throw new Error("Images are read-only");
+      if (edit && asset.relativePath.toLowerCase().endsWith(".svg"))
+        throw new Error("Vector images are read-only");
       resetFilters();
       setRuntime(asset.category === "runtime");
       setSelectedId(asset.id);
@@ -732,7 +784,7 @@ export function App() {
       onReset={resetFilters}
     />
   );
-  const canEdit = !!map || selected?.kind === "glb" || selected?.kind === "text";
+  const canEdit = !!map || !!(selected && !selected.relativePath.toLowerCase().endsWith(".svg"));
   if (editing && canEdit)
     return (
       <MessagesContext.Provider value={t}>
@@ -769,6 +821,8 @@ export function App() {
             current={activeId}
             favorites={favorites}
             onImport={addFiles}
+            onVersion={manageVersion}
+            onCreate={create}
             close={() => setTransfer(false)}
           />
         )}

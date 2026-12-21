@@ -1,3 +1,4 @@
+import { Raycaster, Plane, Vector2, Vector3 } from "three";
 import { useState, useEffect, useRef } from "react";
 import { Grid2x2, Orbit, RotateCcw, Trash2, Plus } from "lucide-react";
 import { createMapRenderer } from "../maps/mapRenderer.ts";
@@ -13,6 +14,7 @@ import {
   district,
   moveRoom,
   wallId,
+  switchPlan,
   validLayout,
   type Layout,
   type Partition,
@@ -37,6 +39,9 @@ export function LayoutEditor({
   const rooms = sky ? [] : roomCenters(current, level);
   const center = rooms.find((r) => r.id === room);
   const walls = current.walls.filter((w) => w.room === room);
+  const [drawing, draw] = useState(false);
+  const [line, lineTo] = useState<number[]>([]);
+  const [planName, setPlanName] = useState("");
   const [wall, setWall] = useState("");
   const selected = walls.find((w) => w.id === wall) ?? walls[0];
   const [status, setStatus] = useState("loading");
@@ -117,7 +122,9 @@ export function LayoutEditor({
       checkFields(input, [
         ...basic,
         ...(add ? [] : ["wallId"]),
-        ...(action === "delete_wall" ? [] : ["x", "z", "length", "height", "axis"]),
+        ...(action === "delete_wall"
+          ? []
+          : ["x", "z", "length", "height", "axis", "angle", "kind"]),
       ]);
       const prev = current.walls.find((w) => w.id === id && w.room === target);
       if (!add && !prev) throw new Error("Unknown partition");
@@ -128,6 +135,8 @@ export function LayoutEditor({
         x: x ?? prev?.x ?? 0,
         z: z ?? prev?.z ?? 0,
         axis: axis ?? prev?.axis ?? "x",
+        kind: input.kind ?? prev?.kind ?? "glass",
+        angle: input.angle ?? (axis ? undefined : prev?.angle),
         length: length ?? prev?.length ?? 1.5,
         height: height ?? prev?.height ?? 2.2,
       };
@@ -149,13 +158,55 @@ export function LayoutEditor({
     }
     return result;
   }
+  function floor(action: "create" | "activate" | "remove", name: string, strict = false) {
+    if (sky) throw new Error("Select an office floor");
+    let next: Layout;
+    try {
+      next = switchPlan(current, level, action, name);
+    } catch (e) {
+      if (strict) throw e;
+      setInvalid(true);
+      return;
+    }
+    save(next, "", strict);
+    setPlanName("");
+    return { active: next.active?.[level], floors: next.floors };
+  }
+  function finishLine() {
+    const renderer = engine.current;
+    lineTo([]);
+    if (!center || !renderer || line.length !== 4) return;
+    const b = ref.current!.getBoundingClientRect();
+    const point = (x: number, y: number) => {
+      const ray = new Raycaster();
+      ray.setFromCamera(
+        new Vector2((2 * x) / b.width - 1, 1 - (2 * y) / b.height),
+        renderer.editing.camera(),
+      );
+      return ray.ray.intersectPlane(new Plane(new Vector3(0, 1, 0), 0), new Vector3());
+    };
+    const a = point(line[0], line[1]),
+      end = point(line[2], line[3]);
+    if (!a || !end) return;
+    edit({
+      room,
+      action: "add_wall",
+      x: (a.x + end.x) / 2 - center.x,
+      z: (a.z + end.z) / 2 - center.z,
+      length: a.distanceTo(end),
+      angle: (Math.atan2(end.z - a.z, end.x - a.x) * 180) / Math.PI,
+    });
+  }
   useWebTools({
+    floor: ({ action, name }) => floor(action!, name!, true),
     layout: () => ({
       level,
       room,
       view,
       status,
       rooms,
+      active: sky ? undefined : (current.active?.[level] ?? ""),
+      floors: current.floors,
       walls: current.walls,
       furnitureCount: sky ? undefined : furniture.filter((f) => f.room === room).length,
       building: sky ? district(current, room) : undefined,
@@ -196,6 +247,34 @@ export function LayoutEditor({
       <div className="edit-workarea">
         <div className="edit-stage edit-plan">
           <canvas ref={ref} aria-label={title} />
+          {drawing && !sky && (
+            <svg
+              className="wall-overlay"
+              onPointerDown={(e) => {
+                e.currentTarget.setPointerCapture(e.pointerId);
+                const b = e.currentTarget.getBoundingClientRect();
+                lineTo([e.clientX - b.left, e.clientY - b.top]);
+              }}
+              onPointerMove={(e) => {
+                if (!line.length) return;
+                const b = e.currentTarget.getBoundingClientRect();
+                lineTo([line[0], line[1], e.clientX - b.left, e.clientY - b.top]);
+              }}
+              onPointerUp={finishLine}
+              onPointerCancel={() => lineTo([])}
+            >
+              {line.length === 4 && (
+                <line
+                  x1={line[0]}
+                  y1={line[1]}
+                  x2={line[2]}
+                  y2={line[3]}
+                  stroke="#6978ff"
+                  strokeWidth={5}
+                />
+              )}
+            </svg>
+          )}
           <div className="edit-camera">
             <select
               aria-label={t.map.maps}
@@ -248,6 +327,41 @@ export function LayoutEditor({
               <button aria-pressed="true">{m.roomEdit}</button>
             </div>
           )}
+          {!sky && (
+            <details className="author-fold">
+              <summary>
+                {m.floorPlan} · {current.active?.[level] ?? t.map[level]}
+              </summary>
+              <div className="author-controls">
+                <input
+                  maxLength={48}
+                  placeholder={m.newFloor}
+                  aria-label={m.newFloor}
+                  value={planName}
+                  onChange={(e) => setPlanName(e.target.value)}
+                />
+                <button
+                  disabled={!planName.trim()}
+                  onClick={() => floor("create", planName.trim())}
+                >
+                  + {m.newFloor}
+                </button>
+                {current.active?.[level] && (
+                  <button onClick={() => floor("activate", "")}>{m.originalFloor}</button>
+                )}
+                {current.floors
+                  ?.filter((f) => f.level === level)
+                  .map((f) => (
+                    <div key={f.name} className="edit-row">
+                      <button onClick={() => floor("activate", f.name)}>{f.name}</button>
+                      <button title={m.remove} onClick={() => floor("remove", f.name)}>
+                        <Trash2 />
+                      </button>
+                    </div>
+                  ))}
+              </div>
+            </details>
+          )}
           <fieldset>
             <legend>{sky ? t.map.districts : m.room}</legend>
             <select
@@ -290,6 +404,16 @@ export function LayoutEditor({
           ) : (
             <fieldset>
               <legend>{m.partition}</legend>
+              <button
+                className="add-item draw-wall"
+                aria-pressed={drawing}
+                onClick={() => {
+                  draw(!drawing);
+                  if (!drawing) navigate({ view: "plan" });
+                }}
+              >
+                {m.draw}
+              </button>
               <div className="edit-row">
                 {selected && (
                   <select
@@ -333,6 +457,32 @@ export function LayoutEditor({
                     <option value="x">X</option>
                     <option value="z">Z</option>
                   </select>
+                  <select
+                    value={selected.kind ?? "glass"}
+                    aria-label={m.wallType}
+                    onChange={(e) =>
+                      wallChange({
+                        kind: e.target.value as Partition["kind"],
+                        length: Math.max(1.5, selected.length),
+                        height: Math.max(2.2, selected.height),
+                      })
+                    }
+                  >
+                    <option value="glass">{m.partition}</option>
+                    {(["solid", "door", "window"] as const).map((k) => (
+                      <option key={k} value={k}>
+                        {m[k]}
+                      </option>
+                    ))}
+                  </select>
+                  <Slider
+                    label={m.angle}
+                    value={selected.angle ?? (selected.axis === "z" ? 90 : 0)}
+                    min={-180}
+                    max={180}
+                    step={1}
+                    change={(angle) => wallChange({ angle })}
+                  />
                   {(["x", "z", "length", "height"] as const).map((k) => (
                     <Slider
                       key={selected.id + k}

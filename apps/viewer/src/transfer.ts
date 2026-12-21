@@ -1,3 +1,5 @@
+import { studioCode } from "./pairing.ts";
+import { loadImage, paint, encodeRaster, type RasterOp } from "./editor/raster.ts";
 import type { AssetEntry } from "@kaji-assets/catalog/types";
 import { embeddedGlb } from "./embeddedGlb.ts";
 import { assetUrl } from "./api.ts";
@@ -86,6 +88,10 @@ export async function readImports(files: File[]) {
 }
 export async function assetBytes(asset: AssetEntry, edited: boolean, signal?: AbortSignal) {
   const draft = edited ? savedDraft(draftKey(asset)) : undefined;
+  if (asset.kind === "image" && draft !== undefined) {
+    const canvas = paint(await loadImage(asset), draft as RasterOp[]);
+    return new Uint8Array(await (await encodeRaster(asset, canvas)).arrayBuffer());
+  }
   if (asset.kind === "text" && typeof draft === "string") {
     if (validateText(asset.relativePath, draft)) throw new Error("Invalid draft: " + asset.id);
     return encode(draft);
@@ -99,15 +105,17 @@ export async function assetBytes(asset: AssetEntry, edited: boolean, signal?: Ab
   }
   return bytes;
 }
-export async function exportAssets(
+async function bundle(
   assets: AssetEntry[],
   edited: boolean,
   scenes: boolean,
   signal?: AbortSignal,
+  replace?: string,
 ) {
+  if (replace && (assets.length !== 1 || scenes)) throw new Error("Choose one replacement");
   const files = new Map<string, () => Promise<Uint8Array>>();
   for (const asset of assets)
-    files.set(asset.relativePath, () => assetBytes(asset, edited, signal));
+    files.set(replace ?? asset.relativePath, () => assetBytes(asset, edited, signal));
   if (scenes) {
     const office = savedDraft(officeDraft) as Furniture[] | undefined;
     const layout = savedDraft(layoutDraft) as Layout | undefined;
@@ -124,6 +132,15 @@ export async function exportAssets(
   }
   const blob = await pack(files, signal);
   signal?.throwIfAborted();
+  return { blob, files };
+}
+export async function exportAssets(
+  assets: AssetEntry[],
+  edited: boolean,
+  scenes: boolean,
+  signal?: AbortSignal,
+) {
+  const { blob, files } = await bundle(assets, edited, scenes, signal);
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
@@ -131,4 +148,28 @@ export async function exportAssets(
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 30000);
   return { downloadRequested: true, files: [...files.keys()], bytes: blob.size };
+}
+
+export async function syncStudio(
+  action: "check" | "save" | "publish",
+  assets: AssetEntry[],
+  edited: boolean,
+  scenes: boolean,
+  signal?: AbortSignal,
+  replace?: string,
+) {
+  const { blob } = await bundle(assets, edited, scenes, signal, replace);
+  const code = studioCode();
+  if (!code) throw new Error("pair");
+  const response = await fetch("http://127.0.0.1:5269/api/studio/" + action, {
+    signal,
+    method: "POST",
+    credentials: "omit",
+    redirect: "error",
+    body: blob,
+    headers: { "X-Kaji-Studio": code },
+  });
+  const result = (await response.json()) as { files: string[]; revision?: string; error?: string };
+  if (!response.ok) throw new Error(result.error ?? "invalid");
+  return result;
 }

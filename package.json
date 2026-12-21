@@ -12,6 +12,7 @@
     "test": "vp test run",
     "sources:verify": "python3 studio/rebuild.py --sources-only",
     "studio:release": "node apps/viewer/scripts/release-runtime.mjs",
+    "studio:serve": "KAJI_STUDIO=1 pnpm dev --host 127.0.0.1 --port 5269 --strictPort",
     "studio:apply": "node apps/viewer/scripts/apply-edits.mjs",
     "studio:audit": "python3 studio/audit_spec.py",
     "studio:test": "python3 -m unittest discover -s studio -p 'test_*.py'",

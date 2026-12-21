@@ -1,3 +1,4 @@
+import { studioServer } from "./scripts/studio-server.ts";
 import { createReadStream } from "node:fs";
 import { copyFile, mkdir, stat, writeFile } from "node:fs/promises";
 import type { IncomingMessage, ServerResponse } from "node:http";
@@ -203,6 +204,7 @@ function kajiAssetsPlugin(): Plugin {
       ];
     },
     configureServer(server) {
+      if (process.env.KAJI_STUDIO === "1") server.middlewares.use(studioServer(repoRoot));
       server.middlewares.use(middleware);
     },
     configurePreviewServer(server) {
@@ -216,7 +218,12 @@ function kajiAssetsPlugin(): Plugin {
 }
 
 export default defineConfig({
-  define: { "import.meta.env.VITE_CATALOG_PATH": JSON.stringify(catalogPath) },
+  define: {
+    "import.meta.env.KAJI_STUDIO": JSON.stringify(
+      !isStaticExport && process.env.KAJI_STUDIO === "1",
+    ),
+    "import.meta.env.VITE_CATALOG_PATH": JSON.stringify(catalogPath),
+  },
   base: isStaticExport ? (process.env.VIEWER_BASE ?? "./") : "/",
   plugins: [react(), tailwindcss(), kajiAssetsPlugin()],
   build: isStaticExport
@@ -226,6 +233,8 @@ export default defineConfig({
       }
     : undefined,
   server: {
+    // Let the Studio handler validate the hosted origin and answer its own preflights.
+    ...(process.env.KAJI_STUDIO === "1" ? { cors: false } : {}),
     host: "127.0.0.1",
     port: 4173,
   },

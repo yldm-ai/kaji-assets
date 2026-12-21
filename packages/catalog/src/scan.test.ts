@@ -11,11 +11,14 @@ const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../
 describe("scanCatalog", () => {
   it("indexes all registered source assets in kaji-assets", async () => {
     const snapshot = await scanCatalog(repoRoot);
+    const custom = snapshot.assets.filter((a) => a.id.startsWith("studio/library/files/"));
     expect(snapshot.counts.cast).toBe(7);
-    expect(snapshot.counts.props).toBe(14);
-    expect(snapshot.counts.art).toBe(13);
-    const documents = snapshot.assets.filter((item) => item.category === "documents");
-    expect(snapshot.counts.documents).toBe(6);
+    expect(snapshot.counts.props).toBe(14 + custom.filter((a) => a.kind === "glb").length);
+    expect(snapshot.counts.art).toBe(13 + custom.filter((a) => a.kind === "image").length);
+    const documents = snapshot.assets.filter(
+      (item) => item.category === "documents" && !custom.includes(item),
+    );
+    expect(snapshot.counts.documents).toBe(6 + custom.filter((a) => a.kind === "text").length);
     expect(documents.map((item) => item.relativePath).sort()).toEqual([
       "studio/models/props/board.cad.yaml",
       "studio/models/props/desk.cad.yaml",
@@ -59,6 +62,36 @@ describe("scanCatalog", () => {
     const ceo = snapshot.assets.find((item) => item.relativePath === "studio/cast/06-Moon.glb");
     expect(ceo?.name).toBe("ceo");
     expect(ceo?.manifest?.sizeMatches).toBe(true);
+  }, 30_000);
+
+  it("indexes saved library files with paths the viewer can load", async () => {
+    const root = await mkdtemp(path.join(tmpdir(), "kaji-library-"));
+    try {
+      const folder = "studio/library/files";
+      await mkdir(path.join(root, folder), { recursive: true });
+      await copyFile(
+        path.join(repoRoot, "studio/sources.json"),
+        path.join(root, "studio/sources.json"),
+      );
+      await copyFile(
+        path.join(repoRoot, "motion/art/ceo.png"),
+        path.join(root, folder, "profile.png"),
+      );
+      await writeFile(path.join(root, folder, "notes.md"), "Release notes");
+      await writeFile(path.join(root, folder, "unsupported.bin"), "skip");
+      const snapshot = await scanCatalog(root);
+      const saved = snapshot.assets.filter((a) => a.id.startsWith(folder + "/"));
+      expect(saved.map((a) => [a.name, a.category])).toEqual([
+        ["profile", "art"],
+        ["notes", "documents"],
+      ]);
+      for (const asset of saved) {
+        expect(asset.contentHash).toBeTruthy();
+        expect(resolveAssetFile(root, asset.relativePath)).toBe(path.join(root, asset.id));
+      }
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
   });
 
   it("detects changes to artwork even when the file size is unchanged", async () => {

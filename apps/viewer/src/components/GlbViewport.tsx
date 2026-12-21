@@ -730,7 +730,12 @@ export function GlbViewport({ asset, link, edit, onSource }: GlbViewportProps) {
         if (cancelled) return;
         setStatus({ phase: "decoding", loaded: buffer.byteLength, total: buffer.byteLength });
 
-        const gltf = await sharedLoader.parseAsync(buffer, "");
+        const geometry = latestEdit.current?.geometry;
+        const bytes = geometry
+          ? await (await import("../editor/geometry.ts")).previewGeometry(buffer, geometry)
+          : buffer;
+        if (cancelled) return;
+        const gltf = await sharedLoader.parseAsync(bytes, "");
         if (cancelled) {
           disposeObject(gltf.scene);
           return;
@@ -773,7 +778,7 @@ export function GlbViewport({ asset, link, edit, onSource }: GlbViewportProps) {
       applyEdit.current = null;
       controller.abort();
     };
-  }, [modelUrl, expectedBytes, asset.id, attempt, contextVersion, onSource]);
+  }, [modelUrl, expectedBytes, asset.id, attempt, contextVersion, onSource, edit?.geometry]);
 
   useEffect(() => {
     handleRef.current?.setWireframe(wireframe);

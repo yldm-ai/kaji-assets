@@ -121,6 +121,88 @@ const idList = {
   uniqueItems: true,
 } as const;
 const definitions = {
+  sync: tool(
+    "sync",
+    "Check or save selected files on a clean feature branch, or publish a live preview to a paired local Kaji instance. Use check first. No GitHub push. Use replace to map a single file to an existing compatible catalog path.",
+    {
+      ids: idList,
+      action: choice(["check", "save", "publish"]),
+      edited: flag,
+      scenes: flag,
+      replace: str,
+    },
+    ["action"],
+  ),
+  mesh: tool(
+    "mesh",
+    "Inspect a mesh primitive, vertex, UV and skin weights. Primitive and vertex indexes start at zero.",
+    { id: str, primitive: numberField(0, 100000, true), vertex: numberField(0, 100000000, true) },
+    ["id"],
+    true,
+  ),
+  edit_mesh: tool(
+    "edit_mesh",
+    "Move a vertex, edit UV or assign normalized skin weight by joint index. Bind creates a two-joint rig on a single unskinned mesh.",
+    {
+      id: str,
+      action: choice(["update", "bind"]),
+      primitive: numberField(0, 100000, true),
+      vertex: numberField(0, 100000000, true),
+      x: numberField(-10000, 10000),
+      y: numberField(-10000, 10000),
+      z: numberField(-10000, 10000),
+      u: numberField(-10000, 10000),
+      v: numberField(-10000, 10000),
+      joint: numberField(0, 65535, true),
+      weight: numberField(0, 1),
+    },
+    ["id", "action", "primitive"],
+  ),
+  timeline: tool(
+    "timeline",
+    "Read, play, seek, delete or set rotation keys. Time in seconds and XYZ rotation offsets in degrees. Node ID comes from kaji_model.",
+    {
+      id: str,
+      action: choice(["read", "set", "remove", "seek", "play"]),
+      name: str,
+      node: numberField(0, 100000, true),
+      time: numberField(0, 600),
+      x: numberField(-180, 180),
+      y: numberField(-180, 180),
+      z: numberField(-180, 180),
+      interpolation: choice(["LINEAR", "STEP"]),
+    },
+    ["id", "action"],
+  ),
+  image: tool("image", "Read active raster image size and readiness.", {}, [], true),
+  edit_image: tool(
+    "edit_image",
+    "Edit the active image. Crop or resize using width and height in pixels. For brush or erase, provide points as a JSON string of alternating x,y coordinates, optional size and #RRGGBB color.",
+    {
+      id: str,
+      action: choice(["brush", "erase", "crop", "resize"]),
+      x: numberField(0, 8192, true),
+      y: numberField(0, 8192, true),
+      width: numberField(1, 8192, true),
+      height: numberField(1, 8192, true),
+      size: numberField(1, 512),
+      color: str,
+      points: str,
+    },
+    ["id", "action"],
+  ),
+  create: tool(
+    "create",
+    "Create a persistent local .glb cube, blank .png, .json, .yaml, .txt or .md. Width and height apply to PNG.",
+    { name: str, width: numberField(1, 4096, true), height: numberField(1, 4096, true) },
+    ["name"],
+  ),
+  versions: tool(
+    "versions",
+    "List, save or restore local asset versions. Restore with key after leaving edit mode. The current version is saved first.",
+    { id: str, action: choice(["list", "save", "restore"]), key: str },
+    ["id", "action"],
+  ),
   import_scene: tool(
     "import_scene",
     "Restore a layout-edits.json, placements.json or viewer-exported office.scene.yaml JSON document into the matching open editor. Provide the exact draft ID and JSON text. Undo is available.",
@@ -129,7 +211,7 @@ const definitions = {
   ),
   import_assets: tool(
     "import_assets",
-    "Import an embedded GLB, image, text document or ZIP into this tab. Provide a file name and raw base64 without a data URL prefix. Returns local IDs.",
+    "Import an embedded GLB, image, text document or ZIP into browser storage. Provide a file name and raw base64 without a data URL prefix. Returns local IDs.",
     { name: str, data: str },
     ["name", "data"],
   ),
@@ -230,19 +312,33 @@ const definitions = {
     [],
     true,
   ),
+  floor: tool(
+    "floor",
+    "Create, activate or remove a named floor plan for the current game storey. Creating copies the active room arrangement. Use an empty name to return to the original.",
+    { action: choice(["create", "activate", "remove"]), name: str },
+    ["action", "name"],
+  ),
   edit_layout: tool(
     "edit_layout",
-    "Move an office room center (x,z), position a Skyport building, or add/update/delete a shared glass wall. Use room from kaji_layout. Wall coordinates are relative to the room center.",
+    "Move an office room center (x,z), position a Skyport building, or add/update/delete a shared glass or solid wall, doorway or window (angle measured from X toward Z in degrees). Use room from kaji_layout. Wall coordinates are relative to the room center.",
     {
       action: choice(["room", "building", "add_wall", "update_wall", "delete_wall"]),
       room: str,
       wallId: str,
       axis: choice(["x", "z"]),
+      kind: choice(["glass", "solid", "door", "window"]),
+      angle: numberField(-180, 180),
       length: numberField(0.2, 12),
       height: numberField(1.2, 2.8),
       ...transformFields,
     },
     ["action", "room"],
+  ),
+  furniture_selection: tool(
+    "furniture_selection",
+    "Focus a room, set drag snapping, or replace the batch selection with editable furniture IDs. Pass an empty ids array to clear the selection.",
+    { room: str, snap: flag, ids: { ...idList, minItems: 0 } },
+    [],
   ),
   batch_furniture: tool(
     "batch_furniture",
@@ -282,7 +378,7 @@ const definitions = {
   ),
   open_asset: tool(
     "open_asset",
-    "Open an exact asset ID from kaji_search. Check kaji_status for editor readiness. Optionally compare a second ID or edit a GLB or text draft. Set edit=false to return to preview.",
+    "Open an exact asset ID from kaji_search. Check kaji_status for editor readiness. Optionally compare a second ID or edit a GLB, raster image or text draft. Set edit=false to return to preview.",
     {
       id: { type: "string" },
       compareId: { type: "string" },
@@ -451,6 +547,8 @@ export function useWebTools(handlers: Handlers, assetId?: string) {
   }, [assetId]);
 }
 
+export type MeshInput = Parameters<NonNullable<Handlers["edit_mesh"]>>[0];
+export type TimelineInput = Parameters<NonNullable<Handlers["timeline"]>>[0];
 export type LayoutInput = Parameters<NonNullable<Handlers["edit_layout"]>>[0];
 export type BatchInput = Parameters<NonNullable<Handlers["batch_furniture"]>>[0];
 export type MapCameraInput = Parameters<NonNullable<Handlers["map_camera"]>>[0];

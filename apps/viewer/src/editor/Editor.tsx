@@ -1,3 +1,5 @@
+import { ModelTools } from "./ModelTools.tsx";
+import { ImageEditor } from "./ImageEditor.tsx";
 import { LayoutEditor } from "./LayoutEditor.tsx";
 import { validateText } from "./validate.ts";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -41,6 +43,7 @@ function ModelEditor({ asset, onClose }: AssetProps) {
     [],
   );
   const { current, change, controls } = useDraft(draftKey(asset), initialModel, validModel);
+  const [cursor, seek] = useState<number>();
   const [nodeId, setNodeId] = useState<number>();
   const [imageError, setImageError] = useState(false);
   const latest = useRef(current);
@@ -171,7 +174,7 @@ function ModelEditor({ asset, onClose }: AssetProps) {
       />
       <div className="edit-workarea">
         <div className="edit-stage preview">
-          <GlbViewport asset={asset} edit={current} onSource={onSource} />
+          <GlbViewport asset={asset} edit={{ ...current, cursor }} onSource={onSource} />
         </div>
         <aside className="edit-panel">
           <h2>
@@ -318,6 +321,19 @@ function ModelEditor({ asset, onClose }: AssetProps) {
               </fieldset>
             </details>
           )}
+          {source && (
+            <ModelTools
+              id={asset.id}
+              edit={current}
+              update={change}
+              bytes={source.bytes}
+              nodes={source.nodes}
+              joint={joint}
+              choose={setNodeId}
+              cursor={cursor}
+              seek={seek}
+            />
+          )}
           <p>{t.original}</p>
         </aside>
       </div>
@@ -444,6 +460,7 @@ export default function Editor({
       <OfficeEditor map={map} onLayout={onLayout} onClose={onClose} />
     );
   if (!asset) return null;
+  if (asset.kind === "image") return <ImageEditor asset={asset} onClose={onClose} />;
   return asset.kind === "text" ? (
     <FileEditor asset={asset} onClose={onClose} />
   ) : (
