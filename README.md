@@ -17,6 +17,8 @@ Kaji imports the versioned Go module `github.com/yldm-ai/kaji-assets/runtime`. G
 | `studio/office.scene.yaml` | Studio office scene definition exported directly into runtime assets.                                                                                                                                                                                  |
 | `studio/sources.json`      | Manifest (`version: 1`) pinning tested tool versions and exact byte sizes + SHA-256 digests for all 34 source inputs (7 cast meshes, 14 props, 13 artwork/texture files).                                                                              |
 | `runtime/`                 | Go module with the finished scenes, models, layouts, wordmark and artwork used by Kaji.                                                                                                                                                                |
+| `studio/SPEC.md`           | Production specification for Kaji Studio characters (A-Pose, 13-joint `CAST_JOINTS` & VRM 1.0 mapping, parted face/BlendShapes, material channels) and props (`*-ai.glb` and `*.cad.yaml` PBR contracts, budgets, Kiln QA workflow).                   |
+| `studio/audit_spec.py`     | Fast zero-dependency GLB auditor validating `studio/cast/` and `studio/props/` against `studio/SPEC.md` (budgets, PBR maps, duplicate emissive blowout, grounding, rig/face readiness).                                                                |
 | `studio/rebuild.py`        | Standalone input verifier and clean-room runtime asset builder.                                                                                                                                                                                        |
 
 ## Requirements
@@ -53,6 +55,8 @@ pnpm test           # Run unit tests (@kaji-assets/catalog)
 pnpm build          # Production build of apps/viewer
 pnpm build:pages    # Static GitHub Pages bundle (apps/viewer/dist-pages)
 pnpm sources:verify # Verify all 34 source files against studio/sources.json
+pnpm studio:audit   # Audit studio/cast and studio/props GLBs against studio/SPEC.md
+pnpm studio:test    # Run Python unit tests for bone mapping and spec auditor
 ```
 
 `Makefile` provides matching shortcuts (`make dev`, `make build`, `make check`, `make test`, `make verify`, `make rebuild`).
