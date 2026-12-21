@@ -18,7 +18,7 @@ import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { assetUrl, formatBytes, hasPreviewVariant, previewAssetUrl } from "../api.ts";
-import { editableSurfaces, type ModelEdit, type Surface } from "../editor/model.ts";
+import { editableSurfaces, type ModelEdit, type Joint, type Surface } from "../editor/model.ts";
 import { createRenderScheduler } from "../renderScheduler.ts";
 
 type CameraPreset = "iso" | "front" | "back" | "left" | "right" | "top";
@@ -210,7 +210,7 @@ export interface CameraLink {
 }
 interface GlbViewportProps {
   edit?: ModelEdit;
-  onSource?: (bytes: ArrayBuffer, surfaces: Surface[]) => void;
+  onSource?: (bytes: ArrayBuffer, surfaces: Surface[], nodes: Joint[]) => void;
   link?: CameraLink;
   asset: AssetEntry;
 }
@@ -702,6 +702,7 @@ export function GlbViewport({ asset, link, edit, onSource }: GlbViewportProps) {
     if (!handleRef.current) return;
     const controller = new AbortController();
     let cancelled = false;
+    let releaseEdit: (() => void) | undefined;
 
     setError(null);
     handleRef.current?.clearModel();
@@ -738,7 +739,8 @@ export function GlbViewport({ asset, link, edit, onSource }: GlbViewportProps) {
         if (value && onSource) {
           const frame = new THREE.Group();
           frame.add(gltf.scene);
-          const materials = editableSurfaces(gltf);
+          const materials = editableSurfaces(gltf, () => handleRef.current?.redraw());
+          releaseEdit = materials.dispose;
           handleRef.current?.setModel(frame, asset.id);
           applyEdit.current = (next) => {
             gltf.scene.position.set(next.x, next.y, next.z);
@@ -748,7 +750,7 @@ export function GlbViewport({ asset, link, edit, onSource }: GlbViewportProps) {
             handleRef.current?.redraw();
           };
           applyEdit.current(value);
-          onSource(buffer, materials.surfaces);
+          onSource(buffer, materials.surfaces, materials.nodes);
         } else handleRef.current?.setModel(gltf.scene, asset.id);
         if (!cached) setCachedBuffer(modelUrl, buffer);
         setStatus(null);
@@ -767,6 +769,7 @@ export function GlbViewport({ asset, link, edit, onSource }: GlbViewportProps) {
 
     return () => {
       cancelled = true;
+      releaseEdit?.();
       applyEdit.current = null;
       controller.abort();
     };

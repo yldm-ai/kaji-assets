@@ -314,6 +314,26 @@ const definitions = {
     [],
     true,
   ),
+  pose: tool(
+    "pose",
+    "Set a node or bone rotation offset from kaji_model, in degrees. Set duration in seconds to animate all pose offsets in a repeating rest-pose-rest clip. Set duration=0 for a static pose. Clear removes the node pose.",
+    {
+      id: str,
+      node: numberField(0, 100000, true),
+      x: numberField(-180, 180),
+      y: numberField(-180, 180),
+      z: numberField(-180, 180),
+      duration: numberField(0, 60),
+      clear: flag,
+    },
+    ["id", "node"],
+  ),
+  texture: tool(
+    "texture",
+    "Set the base color PNG or JPEG data URL on a material from kaji_model. Omit data to restore the original.",
+    { id: str, materialId: numberField(0, 100000, true), data: str },
+    ["id", "materialId"],
+  ),
   edit_model: tool(
     "edit_model",
     "Patch the open model by exact ID. Positions are in meters. Supply a materialId from kaji_model for color (#RRGGBB), roughness or metalness.",

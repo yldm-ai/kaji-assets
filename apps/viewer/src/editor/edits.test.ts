@@ -67,6 +67,17 @@ describe("original GLB editing", () => {
     );
     const io = new WebIO().registerExtensions(ALL_EXTENSIONS);
     const root = (await io.readBinary(bytes)).getRoot();
+    const index = root.listNodes().indexOf(root.listSkins()[0].listJoints()[0]);
+    const animated = await writeModel(bytes, {
+      ...initialModel,
+      pose: { [index]: { x: 0, y: 30, z: 0 } },
+      duration: 2,
+    });
+    const clip = (await io.readBinary(animated)).getRoot().listAnimations().at(-1)!;
+    expect(clip.listChannels()[0].getTargetNode()?.getName()).toBe(
+      root.listNodes()[index].getName(),
+    );
+    expect(Array.from(clip.listSamplers()[0].getInput()!.getArray()!)).toEqual([0, 1, 2]);
     const output = await writeModel(bytes, {
       ...initialModel,
       x: 1.5,
