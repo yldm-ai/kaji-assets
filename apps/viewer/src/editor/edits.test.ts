@@ -1,14 +1,47 @@
+import { validateText } from "./validate.ts";
 import { describe, it, expect } from "vite-plus/test";
 import { readFileSync } from "node:fs";
 import { WebIO } from "@gltf-transform/core";
 import { ALL_EXTENSIONS } from "@gltf-transform/extensions";
 import { initialModel, writeModel } from "./model.ts";
-import { initialOffice, exportOffice, isLocked, validOffice } from "./office.ts";
+import {
+  readOffice,
+  batchFurniture,
+  initialOffice,
+  exportOffice,
+  isLocked,
+  validOffice,
+} from "./office.ts";
 import scene from "../maps/scene.json";
 
 describe("office editing", () => {
+  it("restores map exports and refuses changes to game-linked seats", () => {
+    const data = JSON.parse(exportOffice(initialOffice));
+    expect(readOffice(data)).toEqual(initialOffice);
+    expect(() => readOffice(initialOffice.filter((p) => !isLocked(p)))).toThrow();
+    expect(() => readOffice({ layers: [] })).toThrow();
+  });
+  it("moves sets across rooms atomically, including regenerated IDs", () => {
+    const before = structuredClone(initialOffice);
+    const group = initialOffice.filter((p) => !isLocked(p) && p.room !== "design").slice(0, 2);
+    const ids = group.map((i) => i.id);
+    const next = batchFurniture(initialOffice, { ids, action: "update", room: "design", dx: 0.4 });
+    expect(next.items).toHaveLength(initialOffice.length);
+    expect(next.changed.every((p) => p.id.startsWith("prop_design_"))).toBe(true);
+    expect(next.changed[0].x).toBeCloseTo(group[0].x + 0.4);
+    expect(validOffice(next.items)).toBe(true);
+    expect(() =>
+      batchFurniture(initialOffice, { ids: [...ids, "prop_floor_3"], action: "delete" }),
+    ).toThrow();
+    expect(() =>
+      batchFurniture(initialOffice, { ids, room: "unknown", action: "update" }),
+    ).toThrow();
+    expect(initialOffice).toEqual(before);
+  });
   it("matches the baked map and keeps game-linked placements", () => {
-    expect(initialOffice).toHaveLength(117);
+    expect(initialOffice).toHaveLength(
+      Object.values(scene.office).reduce((sum, r) => sum + r.props.length, 0),
+    );
     expect(validOffice(initialOffice)).toBe(true);
     for (const [room, data] of Object.entries(scene.office)) {
       expect(
@@ -23,8 +56,18 @@ describe("office editing", () => {
     expect(validOffice(initialOffice.map((p) => ({ ...p, model: "../bad" })))).toBe(false);
   });
   it("preserves the other layers and local transforms through edits", () => {
-    const source = initialOffice.find((p) => p.id === "prop_design_4")!;
-    const copy = { ...source, id: "prop_design_101", x: -1.2, y: 1, scale: 1.4, yaw: Math.PI / 2 };
+    const source = initialOffice.find((p) => !isLocked(p))!;
+    const copy = {
+      ...source,
+      room: "design",
+      id:
+        "prop_design_" +
+        (1 + Math.max(...initialOffice.map((p) => Number(p.id.split("_").at(-1))))),
+      x: -1.2,
+      y: 1,
+      scale: 1.4,
+      yaw: Math.PI / 2,
+    };
     const items = [...initialOffice.filter((p) => p !== source), copy];
     const result = JSON.parse(exportOffice(items));
     const office = result.layers.find((l: { name: string }) => l.name === "office");
@@ -50,6 +93,17 @@ describe("original GLB editing", () => {
     );
     const io = new WebIO().registerExtensions(ALL_EXTENSIONS);
     const root = (await io.readBinary(bytes)).getRoot();
+    const index = root.listNodes().indexOf(root.listSkins()[0].listJoints()[0]);
+    const animated = await writeModel(bytes, {
+      ...initialModel,
+      pose: { [index]: { x: 0, y: 30, z: 0 } },
+      duration: 2,
+    });
+    const clip = (await io.readBinary(animated)).getRoot().listAnimations().at(-1)!;
+    expect(clip.listChannels()[0].getTargetNode()?.getName()).toBe(
+      root.listNodes()[index].getName(),
+    );
+    expect(Array.from(clip.listSamplers()[0].getInput()!.getArray()!)).toEqual([0, 1, 2]);
     const output = await writeModel(bytes, {
       ...initialModel,
       x: 1.5,
@@ -67,5 +121,26 @@ describe("original GLB editing", () => {
     expect(next.listTextures()[0].getImage()?.byteLength).toBe(
       root.listTextures()[0].getImage()?.byteLength,
     );
+  });
+});
+
+describe("text validation", () => {
+  it("validates original YAML and rejects duplicate keys, invalid nodes and malformed data", () => {
+    for (const path of [
+      "studio/office.scene.yaml",
+      "runtime/studio/office.scene.yaml",
+      ...["desk", "board", "monitor", "shelf"].map((n) => "studio/models/props/" + n + ".cad.yaml"),
+    ]) {
+      expect(
+        validateText(path, readFileSync(new URL("../../../../" + path, import.meta.url), "utf8")),
+        path,
+      ).toBeUndefined();
+    }
+    expect(validateText("x.yaml", "version: 1\nversion: 2")).toBe("invalidYaml");
+    expect(validateText("x.scene.yaml", "version: 4\nlayers: [{objects: [{x: bad}]}]")).toBe(
+      "invalidScene",
+    );
+    expect(validateText("x.yaml", "a: [")).toBe("invalidYaml");
+    expect(validateText("x.json", "{")).toBe("invalid");
   });
 });

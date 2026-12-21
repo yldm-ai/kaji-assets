@@ -13,6 +13,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Download,
+  FolderInput,
   Languages,
   Map as MapIcon,
   Mouse,
@@ -31,7 +32,8 @@ import {
   useLanguage,
   useMessages,
 } from "./i18n.ts";
-import { assetUrl, fetchCatalog } from "./api.ts";
+import { TransferDialog } from "./TransferDialog.tsx";
+import { assetUrl, attachFiles, clearFiles, fetchCatalog } from "./api.ts";
 import {
   type CategoryFilter,
   comparisonFor,
@@ -46,7 +48,7 @@ import { ArtViewport } from "./components/ArtViewport.tsx";
 import type { CameraLink } from "./components/GlbViewport.tsx";
 import { Inspector } from "./components/Inspector.tsx";
 import { Sidebar } from "./components/Sidebar.tsx";
-import { useWebTools, activeToolNames } from "./webmcp.ts";
+import { useWebTools, activeToolNames, checkFields } from "./webmcp.ts";
 import {
   levels,
   locations,
@@ -84,6 +86,37 @@ function TextPreview({ asset }: { asset: AssetEntry }) {
     }
     return offsets;
   }, [text, query]);
+  useWebTools(
+    {
+      view_state: () => ({
+        id: asset.id,
+        ready: text !== null,
+        failed,
+        wrap,
+        query,
+        matches: positions.length,
+        match: positions.length ? index + 1 : null,
+      }),
+      viewport: (input) => {
+        checkFields(input, ["id", "query", "match", "wrap", "reset", "retry"]);
+        const q = input.query ?? (input.reset ? "" : query);
+        if (
+          input.match !== undefined &&
+          (!text || !q || input.match > text.toLowerCase().split(q.toLowerCase()).length - 1)
+        )
+          throw new Error("Match out of range");
+        if (input.retry) {
+          setFailed(false);
+          setAttempt((n) => n + 1);
+        }
+        setQuery(q);
+        setIndex(input.match ? input.match - 1 : q !== query ? 0 : index);
+        setWrap(input.wrap ?? (input.reset ? true : wrap));
+        return { id: asset.id };
+      },
+    },
+    asset.id,
+  );
   const position = positions[index];
   useEffect(() => {
     match.current?.scrollIntoView({ block: "center", inline: "nearest" });
@@ -259,7 +292,20 @@ export function App() {
   const t = messages[language];
   const [editing, setEditing] = useState(false);
   const [map, setMap] = useState(() => readMap(window.location.hash));
-  const [catalog, setCatalog] = useState<CatalogSnapshot | null>(null);
+  const [baseCatalog, setCatalog] = useState<CatalogSnapshot | null>(null);
+  const [imports, setImports] = useState<AssetEntry[]>([]);
+  const [transfer, setTransfer] = useState(false);
+  useEffect(() => clearFiles, []);
+  const catalog = useMemo(() => {
+    if (!baseCatalog || !imports.length) return baseCatalog;
+    const counts = { ...baseCatalog.counts };
+    let totalBytes = baseCatalog.totalBytes;
+    for (const item of imports) {
+      counts[item.category]++;
+      totalBytes += item.bytes;
+    }
+    return { ...baseCatalog, assets: [...baseCatalog.assets, ...imports], counts, totalBytes };
+  }, [baseCatalog, imports]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [preferences, setPreferences] = useState(loadPreferences);
@@ -396,7 +442,7 @@ export function App() {
   }, [drawer, width]);
 
   useEffect(() => {
-    if (map || editing) return;
+    if (map || editing || transfer) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.altKey || event.ctrlKey || event.metaKey || event.isComposing) return;
       if (
@@ -425,7 +471,7 @@ export function App() {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [map, step, drawer, width, editing]);
+  }, [map, step, drawer, width, editing, transfer]);
 
   const resetFilters = () => {
     setFavoritesOnly(false);
@@ -434,15 +480,159 @@ export function App() {
   };
   function openToolView(route: MapRoute | null, edit = false) {
     dialog.current?.close();
+    setTransfer(false);
     setDrawer(null);
     setMap(route);
     setEditing(edit);
     setMissing(false);
   }
+  function swapComparison() {
+    if (!other || !selected) throw new Error("No comparison");
+    if (!filtered.includes(other)) resetFilters();
+    setRuntime(other.category === "runtime");
+    setSelectedId(other.id);
+    setReferenceId(selected.id);
+  }
+  function byId(id: string) {
+    const result = catalog?.assets.find((a) => a.id === id);
+    if (!result) throw new Error("Unknown asset ID");
+    return result;
+  }
+  async function addFiles(files: File[], signal?: AbortSignal) {
+    if (!catalog) throw new Error("Catalog unavailable");
+    const results = await (await import("./transfer.ts")).readImports(files);
+    signal?.throwIfAborted();
+    attachFiles(results);
+    const entries = results.map((r) => r.entry);
+    const ids = entries.map((a) => a.id);
+    setImports((prev) => [...prev.filter((a) => !ids.includes(a.id)), ...entries]);
+    openToolView(null, false);
+    resetFilters();
+    setRuntime(false);
+    setReferenceId(null);
+    setSelectedId(ids[0]);
+    return { ids };
+  }
   useWebTools({
+    import_assets: async ({ name, data }, signal) => {
+      const { decodeData } = await import("./transfer.ts");
+      return addFiles([new File([decodeData(data!)], name!)], signal);
+    },
+    export_batch: async ({ ids = [], edited = true, scenes = false }, signal) =>
+      (await import("./transfer.ts")).exportAssets(ids.map(byId), edited, scenes, signal),
+    download: ({ id }) => {
+      const asset = byId(id!);
+      const link = document.createElement("a");
+      link.href = assetUrl(asset);
+      link.download = asset.relativePath.split("/").pop()!;
+      link.click();
+      return { id, downloadRequested: true };
+    },
+    inspect: ({ id }) => {
+      const asset = catalog?.assets.find((a) => a.id === id);
+      if (!asset) throw new Error("Unknown asset ID");
+      const { manifest, ...metadata } = asset;
+      return {
+        ...metadata,
+        manifest,
+        integrity: manifest?.registered
+          ? manifest.sha256 === asset.contentHash
+            ? "verified"
+            : "mismatch"
+          : "unregistered",
+        favorite: favorites.includes(asset.id),
+        map: mapForAsset(asset.relativePath),
+      };
+    },
+    library: ({
+      scope,
+      query: term,
+      category: group,
+      sort,
+      layout,
+      favoritesOnly: only,
+      favoriteId,
+      favorite,
+      language: locale,
+      refresh,
+      panel,
+      step: direction,
+    }) => {
+      if (favoriteId !== undefined || favorite !== undefined) {
+        if (
+          !favoriteId ||
+          favorite === undefined ||
+          !catalog?.assets.some((a) => a.id === favoriteId)
+        )
+          throw new Error("Supply a known favoriteId and favorite");
+      }
+      if (
+        direction &&
+        (editing ||
+          map ||
+          term !== undefined ||
+          group ||
+          scope ||
+          only !== undefined ||
+          sort ||
+          favoriteId)
+      )
+        throw new Error("Navigate separately in asset view");
+      if (panel && panel !== "none" && (editing || map))
+        throw new Error("Open asset preview first");
+      if (locale) changeLanguage(locale);
+      if (scope) setRuntime(scope === "runtime");
+      if (group || scope) setCategory(group ?? "all");
+      if (term !== undefined || scope) setQuery(term ?? "");
+      if (only !== undefined) setFavoritesOnly(only);
+      if (sort || layout || favoriteId)
+        setPreferences((prev) => ({
+          ...prev,
+          order: sort ?? prev.order,
+          compact: layout ? layout === "list" : prev.compact,
+          favorites: !favoriteId
+            ? prev.favorites
+            : favorite
+              ? [...new Set([...prev.favorites, favoriteId])]
+              : prev.favorites.filter((id) => id !== favoriteId),
+        }));
+      if (panel) {
+        dialog.current?.close();
+        setDrawer(null);
+        if (panel === "none") setPanels({ library: false, details: false });
+        else if (width < breakpoints[panel]) setDrawer(panel);
+        else setPanels((prev) => ({ ...prev, [panel]: true }));
+      }
+      if (direction) step(direction === "next" ? 1 : -1);
+      if (refresh) return loadCatalog().then(() => ({ refreshed: true }));
+      return { updated: true };
+    },
+    compare: ({ action }) => {
+      if (editing || map || !other) throw new Error("Open two assets first");
+      if (action === "close") setReferenceId(null);
+      else if (action === "swap") swapComparison();
+      else if (!bothModels) throw new Error("Camera linking requires two models");
+      else setLinked(action === "link");
+      return { action };
+    },
     status: () => ({
       loading,
       available: activeToolNames(),
+      language,
+      library: {
+        scope: runtime ? "runtime" : "source",
+        query,
+        category,
+        order,
+        compact,
+        favorites,
+        favoritesOnly,
+        count: filtered.length,
+        visibleIds: filtered.slice(0, 200).map((a) => a.id),
+        panels,
+        drawer,
+      },
+      linked: !!(bothModels && linked),
       error: !!error,
       editing,
       map,
@@ -451,7 +641,7 @@ export function App() {
       maps: levels.map((level) => ({
         level,
         rooms: locations(level).map((r) => r.id),
-        editable: level !== "skyport",
+        editable: true,
       })),
     }),
     search: ({ query = "", scope, kind, offset = 0, limit = 20 }) => {
@@ -484,13 +674,14 @@ export function App() {
       openToolView(null, edit);
       return { id, compareId, editing: edit, kind: asset.kind };
     },
-    open_map: ({ level, room, view, edit = false, ...options }) => {
+    open_map: ({ level, room, view, edit = false, layout = false, ...options }) => {
       if (!level) throw new Error("Missing level");
-      if (edit && (level === "skyport" || view === "walk" || Object.keys(options).length))
-        throw new Error("Office editing supports level, room and plan or overview only");
+      if ((layout && !edit) || (edit && (view === "walk" || Object.keys(options).length)))
+        throw new Error("Map editing supports room, layout and plan or overview only");
       if (room && !locations(level).some((r) => r.id === room)) throw new Error("Unknown map room");
       const route = {
         level,
+        layout,
         room: room ?? (level === "skyport" ? locations(level)[0].id : ""),
         view: view ?? (edit ? "plan" : "overview"),
         ...options,
@@ -541,9 +732,7 @@ export function App() {
       onReset={resetFilters}
     />
   );
-  const canEdit = map
-    ? map.level !== "skyport"
-    : selected?.kind === "glb" || selected?.kind === "text";
+  const canEdit = !!map || selected?.kind === "glb" || selected?.kind === "text";
   if (editing && canEdit)
     return (
       <MessagesContext.Provider value={t}>
@@ -559,7 +748,11 @@ export function App() {
               key={map ? "office" : activeId}
               asset={selected}
               map={map}
-              onClose={() => setEditing(false)}
+              onLayout={(next) => setMap(next)}
+              onClose={() => {
+                setEditing(false);
+                if (map?.layout) setMap({ ...map, layout: false });
+              }}
             />
           </Suspense>
         </div>
@@ -570,6 +763,15 @@ export function App() {
   return (
     <MessagesContext.Provider value={t}>
       <div className="workspace">
+        {transfer && catalog && (
+          <TransferDialog
+            assets={catalog.assets}
+            current={activeId}
+            favorites={favorites}
+            onImport={addFiles}
+            close={() => setTransfer(false)}
+          />
+        )}
         <header className="appbar">
           <div className="brand">
             <Boxes className="mark" size={26} />
@@ -602,6 +804,14 @@ export function App() {
               )
             )}
           </div>
+          <button
+            className="icon transfer-button"
+            title={t.editor.archive}
+            disabled={!catalog}
+            onClick={() => setTransfer(true)}
+          >
+            <FolderInput />
+          </button>
           <button
             className="map-switch"
             title={map ? t.map.assets : targetMap ? t.openMap : t.map.maps}
@@ -747,16 +957,7 @@ export function App() {
                               {linked ? <Link2 /> : <Unlink2 />}
                             </button>
                           )}
-                          <button
-                            className="icon"
-                            title={t.swap}
-                            onClick={() => {
-                              if (!filtered.includes(other)) resetFilters();
-                              setRuntime(other.category === "runtime");
-                              setSelectedId(other.id);
-                              setReferenceId(selected.id);
-                            }}
-                          >
+                          <button className="icon" title={t.swap} onClick={swapComparison}>
                             <ArrowLeftRight />
                           </button>
                         </div>

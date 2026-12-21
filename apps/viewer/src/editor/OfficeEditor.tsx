@@ -1,14 +1,17 @@
+import { officeDraft, layoutDraft, restoreDraft } from "../drafts.ts";
 import { useEffect, useRef, useState } from "react";
 import { Armchair, Copy, Grid2x2, Lock, Orbit, Plus, RotateCcw, Trash2 } from "lucide-react";
 import { useMessages } from "../i18n.ts";
-import { useWebTools, transformPatch } from "../webmcp.ts";
+import { useWebTools, transformPatch, type BatchInput } from "../webmcp.ts";
 import { displayName } from "../library.ts";
 import { createMapRenderer } from "../maps/mapRenderer.ts";
 import { levels, type Level, type MapRoute } from "../maps/mapScene.ts";
-import scene from "../maps/scene.json";
+import { initialLayout, roomCenters, validLayout } from "./layout.ts";
 import {
+  batchFurniture,
   initialOffice,
   exportOffice,
+  readOffice,
   isLocked,
   propModels,
   roomIds,
@@ -22,16 +25,21 @@ type Floor = Exclude<Level, "skyport">;
 const firstIn = (list: Furniture[], room: string) =>
   list.find((p) => p.room === room && !isLocked(p)) ?? list.find((p) => p.room === room);
 
-export function OfficeEditor({ map, onClose }: { map: MapRoute; onClose: () => void }) {
+export function OfficeEditor({
+  map,
+  onLayout,
+  onClose,
+}: {
+  map: MapRoute;
+  onLayout: (map: MapRoute) => void;
+  onClose: () => void;
+}) {
   const t = useMessages();
   const m = t.editor;
   const name = (model: string) =>
     m.props[model as keyof typeof m.props] ?? displayName(model.replace(/^prop_/, ""));
-  const { current, change, controls } = useDraft(
-    "office." + scene.officeRevision,
-    initialOffice,
-    validOffice,
-  );
+  const [layout] = useState(() => restoreDraft(layoutDraft, initialLayout, validLayout));
+  const { current, change, controls } = useDraft(officeDraft, initialOffice, validOffice);
   const [level, setLevel] = useState<Floor>(map.level === "skyport" ? "office" : map.level);
   const [room, setRoom] = useState(map.room || "floor");
   const [id, select] = useState(() => firstIn(current, room)?.id ?? "");
@@ -99,7 +107,7 @@ export function OfficeEditor({ map, onClose }: { map: MapRoute; onClose: () => v
     if (!renderer) return;
     let live = true;
     setStatus("loading");
-    void renderer.show(level, "", "game", latest.current.current).then(
+    void renderer.show(level, "", "game", latest.current.current, layout).then(
       () => {
         if (live) {
           rendered((n) => n + 1);
@@ -113,18 +121,18 @@ export function OfficeEditor({ map, onClose }: { map: MapRoute; onClose: () => v
     return () => {
       live = false;
     };
-  }, [level, topology, attempt]);
+  }, [level, topology, attempt, layout]);
   useEffect(() => {
-    engine.current?.focus({ level, room: focusRoom }, view);
-  }, [level, focusRoom, view, attempt]);
+    engine.current?.focus({ level, room: focusRoom }, view, layout);
+  }, [level, focusRoom, view, attempt, layout]);
   useEffect(() => {
     if (status === "ready")
       picker.current?.sync(
         current,
         selected?.id ?? "",
-        new Map(scene.floors[level].rooms.map((r) => [r.id, r])),
+        new Map(roomCenters(layout, level).map((r) => [r.id, r])),
       );
-  }, [level, current, selected, status, generation]);
+  }, [level, current, selected, status, generation, layout]);
 
   function openRoom(next: string) {
     setRoom(next);
@@ -159,7 +167,31 @@ export function OfficeEditor({ map, onClose }: { map: MapRoute; onClose: () => v
     change(list);
     select(firstIn(list, item.room)?.id ?? "");
   }
+  const [checked, check] = useState<string[]>([]);
+  const [destination, setDestination] = useState("floor");
+  const ids = checked.filter((id) => current.some((item) => item.id === id && !isLocked(item)));
+  function batch(input: BatchInput) {
+    const result = batchFurniture(current, input);
+    change(result.items);
+    const first = result.changed[0];
+    if (first) {
+      openRoom(first.room);
+      select(first.id);
+    }
+    check(result.changed.map((item) => item.id));
+    return { affected: input.ids?.length, items: result.changed };
+  }
   useWebTools({
+    batch_furniture: batch,
+    map_camera: (input) => {
+      if (input.retry) {
+        retry((n) => n + 1);
+        return { retrying: true };
+      }
+      if (!engine.current) throw new Error("Map unavailable");
+      if (input.reset) engine.current.focus({ level, room: focusRoom }, view, layout);
+      return { level, view, status, ...engine.current.cameraControl(input) };
+    },
     furniture: ({ room = activeRoom }) => {
       if (!roomIds.includes(room)) throw new Error("Unknown room");
       return {
@@ -168,6 +200,8 @@ export function OfficeEditor({ map, onClose }: { map: MapRoute; onClose: () => v
         status,
         room,
         rooms: roomIds,
+        center: roomCenters(layout, level).find((r) => r.id === room),
+        walls: layout.walls.filter((w) => w.room === room),
         models: propModels,
         selected: selected?.id,
         items: current.filter((p) => p.room === room).map((p) => ({ ...p, locked: isLocked(p) })),
@@ -214,6 +248,11 @@ export function OfficeEditor({ map, onClose }: { map: MapRoute; onClose: () => v
       <EditorBar
         title={m.officeTitle}
         filename="office.scene.yaml"
+        importFile={(data) => {
+          const items = readOffice(data);
+          change(items);
+          select(firstIn(items, room)?.id ?? "");
+        }}
         onClose={onClose}
         controls={controls}
         exportFile={() => new Blob([exportOffice(current)], { type: "application/yaml" })}
@@ -255,7 +294,7 @@ export function OfficeEditor({ map, onClose }: { map: MapRoute; onClose: () => v
               className="icon"
               title={t.reset}
               onClick={() =>
-                engine.current?.focus({ level, room: room === "floor" ? "" : room }, view)
+                engine.current?.focus({ level, room: room === "floor" ? "" : room }, view, layout)
               }
             >
               <RotateCcw />
@@ -278,6 +317,21 @@ export function OfficeEditor({ map, onClose }: { map: MapRoute; onClose: () => v
           )}
         </div>
         <aside className="edit-panel">
+          <div className="scene-tabs">
+            <button aria-pressed="true">{m.furniture}</button>
+            <button
+              onClick={() =>
+                onLayout({
+                  level,
+                  room: activeRoom === "floor" ? "" : activeRoom,
+                  view,
+                  layout: true,
+                })
+              }
+            >
+              {m.roomEdit}
+            </button>
+          </div>
           <h2>
             <Armchair />
             {m.furniture}
@@ -365,6 +419,67 @@ export function OfficeEditor({ map, onClose }: { map: MapRoute; onClose: () => v
               />
             </>
           )}
+          <details className="advanced">
+            <summary>
+              {m.batch} · {ids.length}
+            </summary>
+            <fieldset>
+              <div className="batch-list">
+                {current
+                  .filter((p) => p.room === activeRoom && !isLocked(p))
+                  .map((p) => (
+                    <label key={p.id}>
+                      <input
+                        type="checkbox"
+                        checked={ids.includes(p.id)}
+                        onChange={(event) =>
+                          check(
+                            event.target.checked ? [...ids, p.id] : ids.filter((k) => k !== p.id),
+                          )
+                        }
+                      />
+                      {name(p.model)} · {p.id.split("_").pop()}
+                    </label>
+                  ))}
+              </div>
+              <div className="edit-row">
+                <select
+                  aria-label={m.moveTo}
+                  value={destination}
+                  onChange={(e) => setDestination(e.target.value)}
+                >
+                  {roomIds.map((id) => (
+                    <option key={id} value={id}>
+                      {roomLabel(id)}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  className="add-item"
+                  disabled={!ids.length}
+                  onClick={() => batch({ ids, action: "update", room: destination })}
+                >
+                  {m.moveTo}
+                </button>
+                <button
+                  className="icon"
+                  disabled={!ids.length || ids.length + current.length > 1000}
+                  title={m.duplicate}
+                  onClick={() => batch({ ids, action: "duplicate" })}
+                >
+                  <Copy />
+                </button>
+                <button
+                  className="icon delete-item"
+                  disabled={!ids.length}
+                  title={m.remove}
+                  onClick={() => batch({ ids, action: "delete" })}
+                >
+                  <Trash2 />
+                </button>
+              </div>
+            </fieldset>
+          </details>
           <label className="snap-toggle">
             <input type="checkbox" checked={snap} onChange={(e) => setSnap(e.target.checked)} />
             {m.snap} · 0.1 m

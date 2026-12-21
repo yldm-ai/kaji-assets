@@ -1,3 +1,4 @@
+import { initialLayout, moveRoom, validLayout } from "../editor/layout.ts";
 import { readdirSync } from "node:fs";
 import { describe, it, expect } from "vite-plus/test";
 import { messages } from "../i18n.ts";
@@ -148,4 +149,21 @@ describe("map navigation", () => {
     );
     expect(new Set(readdirSync(new URL("../../public/maps/", import.meta.url)))).toEqual(names);
   });
+});
+
+it("uses draft placements for rooms, props and Skyport without mutating the source", () => {
+  const before = assemble("skyport", "product").find((p) => p.model === "product");
+  const layout = moveRoom(initialLayout, "office", "design", 0.5, -10.2);
+  expect(validLayout(layout)).toBe(true);
+  expect(validLayout(moveRoom(layout, "office", "design", -10, -10.2))).toBe(false);
+  expect(framing({ level: "office", room: "design" }, layout).x).toBe(0.5);
+  const part = assemble("office", "", "game", undefined, layout).find(
+    (p) => p.model === "office_design",
+  );
+  expect(part?.x).toBe(0.5);
+  const campus = { ...layout, campus: [{ id: "product", x: 2, y: 1, z: -4, scale: 0.9, yaw: 1 }] };
+  expect(
+    assemble("skyport", "product", "game", undefined, campus).find((p) => p.model === "product"),
+  ).toMatchObject({ x: 2, y: 1, z: -4, scale: 0.9, yaw: 1 });
+  expect(assemble("skyport", "product").find((p) => p.model === "product")).toEqual(before);
 });

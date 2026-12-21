@@ -55,6 +55,7 @@ def stage(ui, artwork):
     models = ui / "studio/models"
     for pattern in (
         "*.py",
+        "layout-edits.json",
         "rig/*.py",
         "props/*.py",
         "props/*.cad.yaml",
@@ -110,7 +111,41 @@ def generate(models):
             )
 
 
-def export_runtime(ui, output):
+def apply_viewer_edits(ui, library=LIBRARY):
+    """Apply saved overrides after procedural furniture is generated."""
+    edits = json.loads((library / "models/layout-edits.json").read_text())
+    placements = library / "models/placements.json"
+    if not any(edits[key] for key in ("walls", "rooms", "campus")) and not placements.exists():
+        return
+    path = ui / "studio/office.scene.yaml"
+    scene = json.loads(subprocess.check_output(["yq", "-o=json", ".", str(path)]))
+    layers = {layer["name"]: {obj["id"]: obj for obj in layer["objects"]} for layer in scene["layers"]}
+    offices = layers["office"]
+    for item in edits["campus"]:
+        obj = layers["campus"][item["id"]]
+        obj.update(x=item["x"], y=item["y"], posZ=item["z"], rotY=item["yaw"], scaleX=item["scale"], scaleY=item["scale"], scaleZ=item["scale"])
+    for item in edits["rooms"]:
+        if item["level"] == "office":
+            offices["room_" + item["id"]].update(x=item["x"], posZ=item["z"])
+    if placements.exists():
+        grouped = {key: [] for key in offices if key.startswith("room_") or key == "office_floor"}
+        for item in json.loads(placements.read_text()):
+            key = "office_floor" if item["room"] == "floor" else "room_" + item["room"]
+            grouped[key].append({
+                "id": item["id"], "model": "models/" + item["model"] + ".glb",
+                "x": item["x"], "y": item["y"], "posZ": item["z"], "rotY": item["yaw"],
+                "scaleX": item["scale"], "scaleY": item["scale"], "scaleZ": item["scale"],
+            })
+        for key, props in grouped.items():
+            obj = offices[key]
+            obj["children"] = props + [child for child in obj.get("children") or [] if not child["id"].startswith("prop_")]
+    for wall in edits["walls"]:
+        obj = offices["room_" + wall["room"]]
+        obj["children"] = (obj.get("children") or []) + [{"id": wall["id"], "model": "models/" + wall["id"] + ".glb", "x": wall["x"], "posZ": wall["z"]}]
+    path.write_text(json.dumps(scene, indent=2) + "\n")
+
+
+def export_runtime(ui, output, library=LIBRARY):
     # Kaji embeds the portrait sheets, gallery prints and logo directly. Blossoms are only inputs to Blender.
     files = [
         *ui.glob("motion/art/*.png"),
@@ -123,6 +158,9 @@ def export_runtime(ui, output):
     for source in files:
         target = output / source.relative_to(ui)
         target.parent.mkdir(parents=True, exist_ok=True)
+        override = library / "overrides" / source.relative_to(ui)
+        if source.suffix in (".glb", ".png", ".jpg") and override.is_file():
+            source = override
         shutil.copyfile(source, target)
     models = sum(p.suffix == ".glb" for p in files)
     print(
@@ -146,6 +184,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix="kaji-studio-") as folder:
         ui = Path(folder)
         generate(stage(ui, artwork))
+        apply_viewer_edits(ui)
         export_runtime(ui, args.output)
 
 

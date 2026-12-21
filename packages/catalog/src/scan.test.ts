@@ -1,3 +1,4 @@
+import layout from "../../../studio/models/layout-edits.json";
 import { mkdtemp, mkdir, copyFile, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -27,8 +28,15 @@ describe("scanCatalog", () => {
       documents.every((item) => item.kind === "text" && item.contentHash && !item.manifest),
     ).toBe(true);
     const runtime = snapshot.assets.filter((a) => a.category === "runtime");
-    expect(snapshot.counts.runtime).toBe(120);
-    expect(runtime.filter((a) => a.kind === "glb")).toHaveLength(74);
+    const walls = layout.walls as { id: string }[];
+    expect(
+      runtime
+        .filter((a) => a.kind === "glb" && /^wall_\d+$/.test(a.name))
+        .map((a) => a.name)
+        .sort(),
+    ).toEqual(walls.map((w) => w.id).sort());
+    expect(snapshot.counts.runtime).toBe(120 + walls.length);
+    expect(runtime.filter((a) => a.kind === "glb")).toHaveLength(74 + walls.length);
     expect(runtime.filter((a) => a.kind === "image")).toHaveLength(40);
     expect(runtime.filter((a) => a.kind === "text")).toHaveLength(6);
     expect(runtime.every((a) => a.contentHash && resolveAssetFile(repoRoot, a.relativePath))).toBe(

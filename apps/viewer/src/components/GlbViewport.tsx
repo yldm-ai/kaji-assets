@@ -1,3 +1,4 @@
+import { checkFields, useWebTools, type ViewportInput } from "../webmcp.ts";
 import { useMessages } from "../i18n.ts";
 import type { AssetEntry } from "@kaji-assets/catalog/types";
 import {
@@ -17,7 +18,7 @@ import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { assetUrl, formatBytes, hasPreviewVariant, previewAssetUrl } from "../api.ts";
-import { editableSurfaces, type ModelEdit, type Surface } from "../editor/model.ts";
+import { editableSurfaces, type ModelEdit, type Joint, type Surface } from "../editor/model.ts";
 import { createRenderScheduler } from "../renderScheduler.ts";
 
 type CameraPreset = "iso" | "front" | "back" | "left" | "right" | "top";
@@ -209,12 +210,23 @@ export interface CameraLink {
 }
 interface GlbViewportProps {
   edit?: ModelEdit;
-  onSource?: (bytes: ArrayBuffer, surfaces: Surface[]) => void;
+  onSource?: (bytes: ArrayBuffer, surfaces: Surface[], nodes: Joint[]) => void;
   link?: CameraLink;
   asset: AssetEntry;
 }
 
 interface SceneHandle {
+  pose: () => {
+    azimuth: number;
+    elevation: number;
+    zoom: number;
+    panX: number;
+    panY: number;
+    position: number[];
+    target: number[];
+    id?: string;
+  };
+  position: (input: ViewportInput) => void;
   connect: (link: CameraLink) => () => void;
   applyPreset: (preset: CameraPreset) => void;
   redraw: () => void;
@@ -271,6 +283,69 @@ export function GlbViewport({ asset, link, edit, onSource }: GlbViewportProps) {
       ? asset.previewBytes
       : asset.bytes;
 
+  useWebTools(
+    {
+      view_state: () => ({
+        id: asset.id,
+        ready: !status && !error && handleRef.current?.pose().id === asset.id,
+        error: error?.kind,
+        view,
+        wireframe,
+        grid: showGrid,
+        axes: showAxes,
+        turntable: autoRotate,
+        backdrop,
+        quality: effectiveQuality,
+        previewAvailable,
+        camera: handleRef.current?.pose(),
+      }),
+      viewport: (input) => {
+        checkFields(input, [
+          "id",
+          "preset",
+          "backdrop",
+          "wireframe",
+          "grid",
+          "axes",
+          "turntable",
+          "quality",
+          "azimuth",
+          "elevation",
+          "panX",
+          "panY",
+          "zoom",
+          "reset",
+          "retry",
+        ]);
+        const handle = handleRef.current;
+        if (input.quality === "preview" && !previewAvailable) throw new Error("No preview variant");
+        if (!input.retry && (!handle || status || error || handle.pose().id !== asset.id))
+          throw new Error("Wait for the model or retry");
+        if (input.retry) {
+          reloadNext.current = true;
+          retry((n) => n + 1);
+        }
+        if (input.preset || input.reset) handle?.applyPreset(input.preset ?? "iso");
+        if (
+          [input.azimuth, input.elevation, input.zoom, input.panX, input.panY].some(
+            (v) => v !== undefined,
+          )
+        )
+          handle?.position(input);
+        if (input.grid !== undefined) setShowGrid(input.grid);
+        if (input.axes !== undefined) setShowAxes(input.axes);
+        if (input.wireframe !== undefined) setWireframeState(input.wireframe);
+        if (input.backdrop) setBackdrop(input.backdrop);
+        if (input.quality) setQuality(input.quality);
+        if (input.turntable !== undefined) {
+          if (input.turntable) setView("custom");
+          setAutoRotate(input.turntable);
+        }
+        return { id: asset.id, camera: handle?.pose() };
+      },
+    },
+    asset.id,
+  );
   // Mount WebGLRenderer + RoomEnvironment PMREM once and reuse across all model switches.
   useEffect(() => {
     const container = hostRef.current;
@@ -498,6 +573,41 @@ export function GlbViewport({ asset, link, edit, onSource }: GlbViewportProps) {
     };
 
     handleRef.current = {
+      pose: () => {
+        const orbit = new THREE.Spherical().setFromVector3(
+          camera.position.clone().sub(controls.target),
+        );
+        const pan = controls.target.clone().sub(targetCenter).divideScalar(fitDistance);
+        return {
+          id: displayedId,
+          azimuth: THREE.MathUtils.radToDeg(orbit.theta),
+          elevation: 90 - THREE.MathUtils.radToDeg(orbit.phi),
+          zoom: fitDistance / orbit.radius,
+          panX: pan.x,
+          panY: pan.y,
+          position: camera.position.toArray(),
+          target: controls.target.toArray(),
+        };
+      },
+      position: (input) => {
+        const orbit = new THREE.Spherical().setFromVector3(
+          camera.position.clone().sub(controls.target),
+        );
+        if (input.azimuth !== undefined) orbit.theta = THREE.MathUtils.degToRad(input.azimuth);
+        if (input.elevation !== undefined)
+          orbit.phi = THREE.MathUtils.degToRad(90 - input.elevation);
+        if (input.zoom) orbit.radius = fitDistance / input.zoom;
+        const pan = controls.target.clone().sub(targetCenter).divideScalar(fitDistance);
+        if (input.panX !== undefined) pan.x = input.panX;
+        if (input.panY !== undefined) pan.y = input.panY;
+        if (pair) pair.driver = controls;
+        follow({
+          offset: new THREE.Vector3().setFromSpherical(orbit).divideScalar(fitDistance),
+          pan,
+          view: "custom",
+        });
+        publish();
+      },
       redraw: () => scheduler.request(2),
       connect: (link) => {
         pair = link;
@@ -592,6 +702,7 @@ export function GlbViewport({ asset, link, edit, onSource }: GlbViewportProps) {
     if (!handleRef.current) return;
     const controller = new AbortController();
     let cancelled = false;
+    let releaseEdit: (() => void) | undefined;
 
     setError(null);
     handleRef.current?.clearModel();
@@ -628,7 +739,8 @@ export function GlbViewport({ asset, link, edit, onSource }: GlbViewportProps) {
         if (value && onSource) {
           const frame = new THREE.Group();
           frame.add(gltf.scene);
-          const materials = editableSurfaces(gltf);
+          const materials = editableSurfaces(gltf, () => handleRef.current?.redraw());
+          releaseEdit = materials.dispose;
           handleRef.current?.setModel(frame, asset.id);
           applyEdit.current = (next) => {
             gltf.scene.position.set(next.x, next.y, next.z);
@@ -638,7 +750,7 @@ export function GlbViewport({ asset, link, edit, onSource }: GlbViewportProps) {
             handleRef.current?.redraw();
           };
           applyEdit.current(value);
-          onSource(buffer, materials.surfaces);
+          onSource(buffer, materials.surfaces, materials.nodes);
         } else handleRef.current?.setModel(gltf.scene, asset.id);
         if (!cached) setCachedBuffer(modelUrl, buffer);
         setStatus(null);
@@ -657,6 +769,7 @@ export function GlbViewport({ asset, link, edit, onSource }: GlbViewportProps) {
 
     return () => {
       cancelled = true;
+      releaseEdit?.();
       applyEdit.current = null;
       controller.abort();
     };

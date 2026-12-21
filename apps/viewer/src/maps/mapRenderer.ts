@@ -1,3 +1,5 @@
+import { initialLayout, roomCenters, type Layout } from "../editor/layout.ts";
+import { checkFields, type MapCameraInput } from "../webmcp.ts";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
@@ -82,6 +84,13 @@ export function createMapRenderer(canvas: HTMLCanvasElement) {
     const gltf = await loader.parseAsync(await response.arrayBuffer(), "");
     return gltf.scene;
   }
+  const partitionShape = new THREE.BoxGeometry(1, 1, 1);
+  const glass = new THREE.MeshStandardMaterial({
+    color: 0x54bfd6,
+    roughness: 0.2,
+    transparent: true,
+    opacity: 0.64,
+  });
   let generation = 0;
   const effects: Array<{ model: string; frame: THREE.Group; x: number; y: number; z: number }> = [];
   async function show(
@@ -89,9 +98,10 @@ export function createMapRenderer(canvas: HTMLCanvasElement) {
     district: string,
     company: Company,
     edits?: readonly Furniture[],
+    layout: Layout = initialLayout,
   ) {
     const current = ++generation;
-    const parts = assemble(level, district, company, edits);
+    const parts = assemble(level, district, company, edits, layout);
     const models = await Promise.all(
       parts.map(({ model }) => {
         if (!cache.has(model))
@@ -108,6 +118,21 @@ export function createMapRenderer(canvas: HTMLCanvasElement) {
     if (signal.aborted || current !== generation) return;
     for (const layer of Object.values(layers)) layer.clear();
     effects.length = 0;
+    if (level !== "skyport") {
+      const centers = roomCenters(layout, level);
+      for (const wall of layout.walls) {
+        const room = centers.find((r) => r.id === wall.room);
+        if (!room) continue;
+        const mesh = new THREE.Mesh(partitionShape, glass);
+        mesh.scale.set(
+          wall.axis === "x" ? wall.length : 0.1,
+          wall.height,
+          wall.axis === "z" ? wall.length : 0.1,
+        );
+        mesh.position.set(room.x + wall.x, wall.height / 2, room.z + wall.z);
+        layers.building.add(mesh);
+      }
+    }
     parts.forEach(({ model, x, y, z, yaw, scale, layer, id }, i) => {
       // Each actor occurs once. Keep its skeleton intact and share immutable mesh resources for props.
       const instance =
@@ -276,12 +301,12 @@ export function createMapRenderer(canvas: HTMLCanvasElement) {
   observer.observe(canvas);
   resize();
 
-  function focus(route: MapRoute, view: View) {
+  function focus(route: MapRoute, view: View, layout: Layout = initialLayout) {
     controls?.dispose();
     controls = undefined;
     held.clear();
     drag = undefined;
-    area = framing(route);
+    area = framing(route, layout);
     outside = route.level === "skyport";
     world.background = outside ? new THREE.Color(0x9d95c1) : null;
     const { x, z } = area;
@@ -315,6 +340,57 @@ export function createMapRenderer(canvas: HTMLCanvasElement) {
   }
   return {
     show,
+    cameraControl(input: MapCameraInput) {
+      const rad = THREE.MathUtils.degToRad,
+        deg = THREE.MathUtils.radToDeg;
+      const basic = ["reset", "retry", "x", "z"];
+      if (camera === eye) {
+        checkFields(input, [...basic, "y", "yaw", "pitch", "forward", "right"]);
+        if (input.yaw !== undefined) eye.rotation.y = rad(input.yaw);
+        if (input.pitch !== undefined) eye.rotation.x = rad(input.pitch);
+        const p = eye.position;
+        p.set(input.x ?? p.x, input.y ?? p.y, input.z ?? p.z);
+        p.add(
+          new THREE.Vector3(input.right ?? 0, 0, -(input.forward ?? 0)).applyAxisAngle(
+            THREE.Object3D.DEFAULT_UP,
+            eye.rotation.y,
+          ),
+        );
+        p.x = THREE.MathUtils.clamp(p.x, -area.limitX, area.limitX);
+        p.z = THREE.MathUtils.clamp(p.z, -area.limitZ, area.limitZ);
+        render();
+        return { position: p.toArray(), yaw: deg(eye.rotation.y), pitch: deg(eye.rotation.x) };
+      }
+      if (!controls) throw new Error("Camera unavailable");
+      const target = controls.target;
+      const offset = camera.position.clone().sub(target);
+      if (camera === plan) {
+        checkFields(input, [...basic, "zoom"]);
+        plan.zoom = input.zoom ?? plan.zoom;
+        plan.updateProjectionMatrix();
+      } else {
+        checkFields(input, [...basic, "yaw", "pitch", "y", "distance"]);
+        if (input.pitch !== undefined && input.pitch < 2)
+          throw new Error("Orbit pitch must be 2 to 85 degrees");
+        const pose = new THREE.Spherical().setFromVector3(offset);
+        if (input.yaw !== undefined) pose.theta = rad(input.yaw);
+        if (input.pitch !== undefined) pose.phi = rad(90 - input.pitch);
+        pose.radius = input.distance ?? pose.radius;
+        offset.setFromSpherical(pose);
+      }
+      target.set(input.x ?? target.x, input.y ?? target.y, input.z ?? target.z);
+      camera.position.copy(target).add(offset);
+      controls.update();
+      render();
+      return {
+        position: camera.position.toArray(),
+        target: target.toArray(),
+        zoom: camera === plan ? plan.zoom : undefined,
+        yaw: deg(controls.getAzimuthalAngle()),
+        pitch: 90 - deg(controls.getPolarAngle()),
+        distance: controls.getDistance(),
+      };
+    },
     editing: { world, furniture: layers.furniture, camera: () => camera, render },
     focus,
     move,
@@ -334,6 +410,8 @@ export function createMapRenderer(canvas: HTMLCanvasElement) {
       for (const model of cache.values()) void model.then(release, () => {});
       cache.clear();
       release(pedestal);
+      partitionShape.dispose();
+      glass.dispose();
       renderer.dispose();
     },
   };

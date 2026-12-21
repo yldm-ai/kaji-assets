@@ -47,6 +47,12 @@ pnpm dev
 
 Opens at `http://127.0.0.1:4173`. Switch between Sources and Runtime to inspect the source assets and the files embedded by Kaji. Runtime includes models, illustrations, the wordmark, floor layouts and the scene document. Compare a source mesh with its runtime counterpart, or open Maps to explore the office and Skyport. Local rebuilds under `build/studio/models/` remain available in the Build category.
 
+### Editing and transfer
+
+Use Edit on a GLB to adjust its transform, materials, base color texture or node rotations. A duration creates a rest–pose–rest clip. Edit on Maps opens furniture, room, partition and Skyport tools. Game-controlled placements stay locked. Drafts use browser storage scoped to the asset revision. Use Asset transfer to load embedded GLBs, images, documents or ZIPs into the current tab and download selected originals or saved edits. Include map edits to bundle furniture and layout files. Reloading drops imported files. Export before leaving the page.
+
+On browsers with WebMCP enabled, start with `kaji_status` for the available tools, then `kaji_search`, `kaji_open_asset` or `kaji_open_map`. Use `edit: true` for editing and check readiness before sending changes. Use `kaji_draft` for the ID required by undo, export and scene import. `kaji_import_assets` takes raw base64. `kaji_export_batch` downloads a ZIP. The browser has no repository credentials.
+
 ### Workspace Checks & Tests
 
 ```sh
@@ -79,11 +85,15 @@ From the Kaji workspace root, run `go work use ./kaji-assets/runtime` with this 
 
 ## Updating Assets
 
+For Viewer exports, run `pnpm studio:apply /path/to/kaji-assets.zip` to inspect the proposed files and hashes. Add `--write --rebuild` on a clean feature branch to apply validated edits, refresh the source manifest, rebuild the runtime and map previews, and run the checks below. Blender, Kiln, yq v4 and Go are required for rebuilding. A single file can target an existing catalog path using `--replace=studio/props/award-ai.glb`. Runtime GLB and raster image replacements live in `studio/overrides/` and take precedence over generated files. Review these overrides when changing the corresponding sources. Derived documents and new unregistered paths cannot be overwritten through the importer.
+
+To make the same changes manually, follow these steps.
+
 1. Edit the source assets and update `studio/sources.json` for changed source files.
 2. Run `python3 studio/rebuild.py --output runtime` to refresh the embedded files. Review removed outputs separately and run `cd runtime && GOWORK=off go test ./...`.
 3. From `apps/viewer`, run `node scripts/export-maps.mjs` with yq v4 installed to refresh map previews from the same runtime files.
 4. Run `pnpm check`, `pnpm test` and `pnpm build:pages`, then review and merge the changes.
-5. Tag the merged commit as `runtime/vX.Y.Z`. In Kaji, update the runtime requirement in `apps/kaji/go.mod` and the source revision in `assets/studio/rebuild.py` together.
+5. Run `pnpm studio:release runtime/vX.Y.Z` from the clean merged commit to verify the main deployment, runtime tests and tag availability. Add `--push` to publish the tag. In Kaji, update the runtime requirement in `apps/kaji/go.mod` and the source revision in `assets/studio/rebuild.py` together.
 
 ## License
 

@@ -27,8 +27,20 @@ function fileUrl(entry: AssetEntry, folder: "files" | "preview") {
   return entry.contentHash ? path + "?v=" + entry.contentHash : path;
 }
 
+const localFiles = new Map<string, string>();
+export function attachFiles(files: { entry: AssetEntry; blob: Blob }[]) {
+  for (const { entry, blob } of files) {
+    const old = localFiles.get(entry.id);
+    if (old) URL.revokeObjectURL(old);
+    localFiles.set(entry.id, URL.createObjectURL(blob));
+  }
+}
+export function clearFiles() {
+  for (const url of localFiles.values()) URL.revokeObjectURL(url);
+  localFiles.clear();
+}
 export function assetUrl(entry: AssetEntry): string {
-  return fileUrl(entry, "files");
+  return localFiles.get(entry.id) ?? fileUrl(entry, "files");
 }
 
 export function hasPreviewVariant(entry: AssetEntry): boolean {
@@ -36,7 +48,7 @@ export function hasPreviewVariant(entry: AssetEntry): boolean {
 }
 
 export function previewAssetUrl(entry: AssetEntry): string {
-  return fileUrl(entry, hasPreviewVariant(entry) ? "preview" : "files");
+  return hasPreviewVariant(entry) ? fileUrl(entry, "preview") : assetUrl(entry);
 }
 
 export function formatBytes(bytes: number): string {
