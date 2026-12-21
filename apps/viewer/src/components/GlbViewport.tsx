@@ -136,6 +136,7 @@ async function fetchGlbBuffer(
 function disposeObject(root: THREE.Object3D): void {
   root.traverse((obj) => {
     if (!(obj instanceof THREE.Mesh)) return;
+    if (obj instanceof THREE.SkinnedMesh) obj.skeleton.dispose();
     obj.geometry.dispose();
     const materials = Array.isArray(obj.material) ? obj.material : [obj.material];
     for (const mat of materials) {
@@ -780,8 +781,12 @@ export function GlbViewport({ asset, link, edit, onSource, onGame }: GlbViewport
         } else {
           const frame = new THREE.Group();
           frame.add(gltf.scene);
-          const next = new MotionPlayer(asset.id, gltf.scene, gltf.animations, () =>
-            handleRef.current?.redraw(),
+          const next = new MotionPlayer(
+            asset.id,
+            gltf.scene,
+            gltf.animations,
+            () => handleRef.current?.redraw(),
+            asset.category === "cast" ? asset.contentHash : undefined,
           );
           motion.current = next;
           handleRef.current?.setModel(frame, asset.id);

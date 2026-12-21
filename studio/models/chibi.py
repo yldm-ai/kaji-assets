@@ -31,6 +31,41 @@ LANDMARKS = {
 }
 
 
+def export_preview_rigs(destination):
+    """Write the bind pivots and coordinate transforms used by the source GLB preview."""
+    profiles = {}
+    for role, source in SOURCES.items():
+        cfg = rig.load_config(role)
+        dx, dz, chin, _ = LANDMARKS[role]
+        cfg.JOINTS["head"] = ((0, chin + .02, 0), "coat")
+        # The showcase sculpts have shorter limbs than the game rig. Rotate around the visible joints in the 1.9 m reference frame.
+        for side in ("L", "R"):
+            for joint, y in (("leg", .69), ("boot", .32), ("arm", chin - .06), ("cuff", chin - .22)):
+                name = joint + side
+                (x, _, z), parent = cfg.JOINTS[name]
+                # Ken is already stepping forward in the bind pose. Keep the leading knee below the skirt when seated.
+                if role == "ken" and name in ("legL", "bootL"):
+                    z += .12
+                cfg.JOINTS[name] = ((x, cfg.SOLE + y * (cfg.TOP - cfg.SOLE) / 1.9, z), parent)
+        profiles["studio/cast/" + source["file"]] = {
+            "role": role,
+            "sha256": source["sha256"],
+            "origin": [dx, dz],
+            "chin": chin,
+            "sole": cfg.SOLE,
+            "height": cfg.TOP - cfg.SOLE,
+            "hem": HEMS[role],
+            "joints": [
+                {"name": name, "parent": parent, "pivot": list(pivot)}
+                for name, (pivot, parent) in cfg.JOINTS.items()
+            ],
+        }
+    destination.write_text(json.dumps(profiles, separators=(",", ":")) + "\n")
+
+
+HEMS = {"ceo": .5, "maker": .6, "ken": .48, "mira": .22, "scout": .14, "luna": .10, "pilot": .18}
+
+
 def skin(ob, role, cfg):
     dx, dz, chin, cheek = LANDMARKS[role]
     points = np.array([rig.b2g(v.co) for v in ob.data.vertices])
@@ -55,7 +90,7 @@ def skin(ob, role, cfg):
     back = .68 * hair * (1 - head) * ~pole
     free = (1 - head - back) * ~pole
     # Skirts bridge both thighs. A narrow blend down the middle lets the two legs advance independently below the hem.
-    hem = {"ceo": .5, "maker": .6, "ken": .48, "mira": .22, "scout": .14, "luna": .10, "pilot": .18}[role]
+    hem = HEMS[role]
     right = step(-.03, .03, x)
     knee = step(.60, .39, y)
     legs = free * step(.86, .55, y)
@@ -366,5 +401,8 @@ def build(role, source, out):
 
 if __name__ == "__main__":
     source, out, *roles = sys.argv[sys.argv.index("--") + 1:]
-    for role in roles or SOURCES:
-        build(role, Path(source), Path(out))
+    if source == "--preview-rigs":
+        export_preview_rigs(Path(out))
+    else:
+        for role in roles or SOURCES:
+            build(role, Path(source), Path(out))

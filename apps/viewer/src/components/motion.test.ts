@@ -1,5 +1,10 @@
+import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { SkinnedMesh, Vector3 } from "three";
+import profiles from "../../../../studio/preview-rigs.json";
 import { readFileSync } from "node:fs";
 import { WebIO } from "@gltf-transform/core";
+import { meshopt } from "@gltf-transform/functions";
+import { MeshoptDecoder, MeshoptEncoder } from "meshoptimizer";
 import { ALL_EXTENSIONS } from "@gltf-transform/extensions";
 import { AnimationClip, Bone, Group, NumberKeyframeTrack } from "three";
 import { it, expect } from "vite-plus/test";
@@ -105,3 +110,86 @@ it("offers no game actions for props or unrigged files", () => {
   expect(p.state().clips).toEqual([]);
   expect(() => p.change({ playing: true })).toThrow();
 });
+
+const ken = "studio/cast/07-Coral.glb";
+it.each([
+  ...Object.keys(profiles).map((id) => ({ id, optimized: false })),
+  { id: ken, optimized: true },
+])(
+  "plays full-body clips on $id without losing its morph animation (optimized $optimized)",
+  async ({ id, optimized }) => {
+    const profile = profiles[id as keyof typeof profiles];
+    const data = readFileSync(new URL("../../../../" + id, import.meta.url));
+    const io = new WebIO().registerExtensions(ALL_EXTENSIONS);
+    const doc = await io.readBinary(data);
+    // Leave texture decoding to browser tests. Preserve the original mesh, transforms and morph tracks.
+    for (const texture of doc.getRoot().listTextures()) texture.dispose();
+    if (optimized) {
+      await Promise.all([MeshoptEncoder.ready, MeshoptDecoder.ready]);
+      io.registerDependencies({ "meshopt.encoder": MeshoptEncoder });
+      await doc.transform(meshopt({ encoder: MeshoptEncoder, level: "medium" }));
+    }
+    const bytes = await io.writeBinary(doc);
+    const { scene, animations } = await new GLTFLoader()
+      .setMeshoptDecoder(MeshoptDecoder)
+      .parseAsync(bytes.buffer as ArrayBuffer, "");
+    const original = scene.children[0];
+    const unknown = new MotionPlayer(id, scene, animations, () => {}, "changed");
+    expect(unknown.clips).toHaveLength(1);
+    expect(scene.children[0]).toBe(original);
+    unknown.dispose();
+    const player = new MotionPlayer(id, scene, animations, () => {}, profile.sha256);
+    const skin = scene.children.find((c): c is SkinnedMesh => c instanceof SkinnedMesh)!;
+    expect(skin).toBeDefined();
+    expect(player.clips).toHaveLength(12);
+    expect(player.change({ playing: true }).clip).toBe("walk");
+    const position = skin.geometry.getAttribute("position");
+    const first = new Vector3(),
+      second = new Vector3();
+    function pose(time: number) {
+      player.change({ clip: "walk", time, playing: false });
+      scene.updateMatrixWorld(true);
+    }
+    if (id === ken) {
+      // The toe crossing the centreline must still move rigidly with its own boot.
+      const weights = skin.geometry.getAttribute("skinWeight");
+      const joint = skin.geometry.getAttribute("skinIndex");
+      const boots = new Set<string>();
+      skin.geometry.computeBoundingBox();
+      const floor = skin.geometry.boundingBox!.clone().applyMatrix4(skin.matrixWorld).min.y;
+      for (let i = 0; i < position.count; i++) {
+        first.fromBufferAttribute(position, i).applyMatrix4(skin.matrixWorld);
+        if (first.y > floor + 0.05) continue;
+        if (weights.getX(i) < 0.999) throw new Error("Split shoe weights");
+        boots.add(skin.skeleton.bones[joint.getX(i)].name);
+      }
+      expect(boots).toEqual(new Set(["bootL", "bootR"]));
+    }
+    pose(0.1);
+    const frame: Vector3[] = [];
+    for (let i = 0; i < position.count; i += 60)
+      frame.push(skin.getVertexPosition(i, new Vector3()).applyMatrix4(skin.matrixWorld));
+    pose(0.55);
+    let step = 0,
+      swing = 0;
+    for (let i = 0; i < frame.length; i++) {
+      skin.getVertexPosition(i * 60, second).applyMatrix4(skin.matrixWorld);
+      const distance = frame[i].distanceTo(second);
+      if (frame[i].y < 0.25) step = Math.max(step, distance);
+      if (frame[i].y > 0.4 && frame[i].y < 0.64) swing = Math.max(swing, distance);
+    }
+    expect(step).toBeGreaterThan(0.05);
+    expect(swing).toBeGreaterThan(0.01);
+    player.change({ clip: "clip-0", time: 1 });
+    expect(skin.morphTargetInfluences?.some((v) => v > 0)).toBe(true);
+    player.change({ reset: true });
+    scene.updateMatrixWorld(true);
+    for (let i = 0; i < position.count; i += 100) {
+      first.fromBufferAttribute(position, i);
+      expect(skin.getVertexPosition(i, second).distanceTo(first)).toBeLessThan(0.00001);
+    }
+    player.dispose();
+    skin.skeleton.dispose();
+  },
+  30000,
+);

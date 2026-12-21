@@ -1,3 +1,4 @@
+import { bindSource } from "./sourceRig.ts";
 import {
   AnimationClip,
   AnimationMixer,
@@ -32,7 +33,7 @@ export type Playback = {
 type Sample = { duration: number; tracks: Record<string, number[]> };
 const samples: Record<string, Sample> = bank.clips;
 
-function gameClip(key: GameAction, skirt: boolean, root: Object3D) {
+function gameClip(key: GameAction, skirt: boolean, root: Object3D, unit: number) {
   const sample = (skirt && samples[key + "_skirt"]) || samples[key];
   const tracks = [];
   for (const [name, values] of Object.entries(sample.tracks)) {
@@ -45,15 +46,26 @@ function gameClip(key: GameAction, skirt: boolean, root: Object3D) {
     );
     tracks.push(
       height
-        ? new NumberKeyframeTrack(".position[y]", times, values)
+        ? new NumberKeyframeTrack(
+            ".position[y]",
+            times,
+            values.map((v) => v * unit),
+          )
         : new QuaternionKeyframeTrack(name + ".quaternion", times, values),
     );
   }
   return new AnimationClip(key, sample.duration, tracks);
 }
 
-export function motionLibrary(id: string, root: Object3D, embedded: AnimationClip[]) {
-  const model = /^runtime\/studio\/models\/([a-z]+)(?:_staff)?\.glb$/.exec(id)?.[1];
+export function motionLibrary(
+  id: string,
+  root: Object3D,
+  embedded: AnimationClip[],
+  hash?: string,
+) {
+  const source = bindSource(root, id, hash);
+  const model =
+    source?.model ?? /^runtime\/studio\/models\/([a-z]+)(?:_staff)?\.glb$/.exec(id)?.[1];
   const cast =
     model &&
     ["legL", "legR", "armL", "armR", "head"].every(
@@ -63,7 +75,12 @@ export function motionLibrary(id: string, root: Object3D, embedded: AnimationCli
     ? actions.map((key) => ({
         id: key,
         game: key,
-        clip: gameClip(key, bank.skirts.includes(model), root),
+        clip: gameClip(
+          key,
+          bank.skirts.includes(model) || source?.model === "ken",
+          root,
+          source?.unit ?? 1,
+        ),
       }))
     : [];
   return [
@@ -95,8 +112,9 @@ export class MotionPlayer {
     private root: Object3D,
     embedded: AnimationClip[],
     private redraw: () => void,
+    hash?: string,
   ) {
-    this.items = motionLibrary(id, root, embedded);
+    this.items = motionLibrary(id, root, embedded, hash);
     this.clips = this.items.map(({ id, game, clip }) => ({
       id,
       game,
