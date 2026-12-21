@@ -439,6 +439,14 @@ export function GlbViewport({ asset, link, edit, onSource, onGame }: GlbViewport
     grid.visible = showGridRef.current;
     scene.add(grid);
 
+    // A uniform grid repeats every cell without a jumping centre line at loop boundaries.
+    const cell = 0.25;
+    const runway = new THREE.GridHelper(16, 16 / cell, 0x525563, 0x525563);
+    runway.material.transparent = true;
+    runway.material.opacity = 0.26;
+    runway.visible = false;
+    scene.add(runway);
+
     const axes = new THREE.AxesHelper(1.25);
     axes.visible = showAxesRef.current;
     scene.add(axes);
@@ -476,6 +484,10 @@ export function GlbViewport({ asset, link, edit, onSource, onGame }: GlbViewport
     const scheduler = createRenderScheduler({
       onFrame: () => {
         const animating = !document.hidden && motion.current?.tick(performance.now());
+        const distance = motion.current?.travel();
+        grid.visible = showGridRef.current && distance === undefined;
+        runway.visible = showGridRef.current && distance !== undefined;
+        runway.position.z = -((distance ?? 0) % cell);
         const moved = controls.update();
         renderer.render(scene, camera);
         return moved || !!animating;
@@ -703,6 +715,7 @@ export function GlbViewport({ asset, link, edit, onSource, onGame }: GlbViewport
       resizeObserver.disconnect();
       controls.dispose();
       grid.dispose();
+      runway.dispose();
       axes.dispose();
       disposeObject(modelGroup);
       shadowPlane.geometry.dispose();
@@ -786,7 +799,7 @@ export function GlbViewport({ asset, link, edit, onSource, onGame }: GlbViewport
             gltf.scene,
             gltf.animations,
             () => handleRef.current?.redraw(),
-            asset.category === "cast" ? asset.contentHash : undefined,
+            asset.contentHash,
           );
           motion.current = next;
           handleRef.current?.setModel(frame, asset.id);
