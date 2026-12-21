@@ -1,0 +1,80 @@
+# Kaji Assets
+
+Private source artwork, 3D meshes, and reproducible Studio build scripts for [Kaji](https://github.com/yldm-ai/kaji).
+
+Building and running Kaji does **not** require access to this repository—the main repository ships prebuilt runtime models and illustrations under `apps/kaji/internal/ui/`. Access to `yldm-ai/kaji-assets` is only needed to verify source integrity or rebuild and update Studio artwork.
+
+## Repository Layout
+
+| Path | Contents |
+| --- | --- |
+| `motion/art/` | 11 portrait and gallery illustrations (`ceo`, `ken`, `luna`, `maker`, `mira`, `pilot`, `scout`, three guide portraits, and `harbor.jpg`), copied directly into Kaji's runtime UI. |
+| `studio/cast/` | 7 high-resolution character source meshes (`01-Tide.glb` – `07-Coral.glb`) mapped to `mira`, `scout`, `luna`, `maker`, `pilot`, `ceo`, and `ken`. |
+| `studio/props/` | 17 PBR AI-generated prop meshes (`*-ai.glb`) for Studio rooms and exhibits. |
+| `studio/models/` | Blender and Kiln build pipeline (`chibi.py`, `cast.py`, `cast_mesh.py`, `rig.py`, `rig/*.py`, `build.py`, `props_ai.py`, `props/*.cad.yaml`, `props/build_props.sh`, `props/build_*.py`, textures, and `props/yldm-horizontal-reverse.svg`). |
+| `studio/office.scene.yaml` | Studio office scene definition exported directly into runtime assets. |
+| `studio/sources.json` | Manifest (`version: 1`) pinning tested tool versions and exact byte sizes + SHA-256 digests for all 38 source inputs (7 cast meshes, 17 props, 14 artwork/texture files). |
+| `studio/rebuild.py` | Standalone input verifier and clean-room runtime asset builder. |
+
+## Requirements
+
+- **Source verification only (`--sources-only`)**: Python 3
+- **Full asset rebuild**:
+  - Python 3, Git, and a POSIX shell
+  - **Blender** (tested with `5.2.0`; auto-detected via `PATH` or `/Applications/Blender.app/Contents/MacOS/Blender`)
+  - **Kiln** (tested with commit `e8f2a060bb6aa46696cba4f467916b2585ba4ba4`, available as `kiln` in `PATH`)
+
+Exact tested versions are recorded in `studio/sources.json`.
+
+## Usage
+
+### Verify source manifest (no Blender/Kiln required)
+
+```sh
+python3 studio/rebuild.py --sources-only
+```
+
+Checks that every `.glb` under `studio/cast/` and `studio/props/` is registered in `studio/sources.json` and that all 38 source files match their recorded byte length and SHA-256 digest.
+
+### Build runtime assets locally
+
+```sh
+# Output to ./build/
+python3 studio/rebuild.py
+
+# Or specify a separate output directory
+python3 studio/rebuild.py --output /tmp/kaji-studio-out
+```
+
+The builder stages sources into a temporary directory, runs Blender and Kiln from scratch without reading previous outputs, and exports the final `.glb`, `.layout.json`, `office.scene.yaml`, illustrations, and brand SVG.
+
+### Sync into `yldm-ai/kaji`
+
+Run from the root of the main [`yldm-ai/kaji`](https://github.com/yldm-ai/kaji) repository:
+
+```sh
+# Verify pinned revision inputs only
+python3 assets/studio/rebuild.py --sources-only
+
+# Rebuild pinned revision and compare against apps/kaji/internal/ui/
+python3 assets/studio/rebuild.py
+
+# Rebuild and overwrite apps/kaji/internal/ui/ with updated outputs
+python3 assets/studio/rebuild.py --write
+```
+
+Set `KAJI_ASSETS` to a local clone containing the pinned commit to avoid fetching over the network:
+
+```sh
+KAJI_ASSETS=../kaji-assets python3 assets/studio/rebuild.py --write
+```
+
+Note that `assets/studio/rebuild.py` always checks out the exact `REVISION` commit in an isolated temporary directory—uncommitted changes in `KAJI_ASSETS` are never executed.
+
+## Updating Assets
+
+1. Add, replace, or remove files under `studio/cast/`, `studio/props/`, `studio/models/`, or `motion/art/`.
+2. Update `studio/sources.json` with the exact `bytes` and `sha256` values for every changed or added source file (unregistered `.glb` files fail verification).
+3. Run `python3 studio/rebuild.py --sources-only` and `python3 studio/rebuild.py` to confirm a clean build.
+4. Commit and push to `yldm-ai/kaji-assets`.
+5. In `yldm-ai/kaji`, update `REVISION` in `assets/studio/rebuild.py` to the new commit SHA and run `KAJI_ASSETS=../kaji-assets python3 assets/studio/rebuild.py --write`.
