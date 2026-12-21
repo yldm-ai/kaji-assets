@@ -1,3 +1,4 @@
+import type { Furniture } from "../editor/office.ts";
 import scene from "./scene.json";
 
 export const levels = [
@@ -83,6 +84,7 @@ export function mapHash(route: MapRoute) {
 
 type Layer = "building" | "furniture" | "actors" | "ceiling" | "pet" | "effects" | "exhibits";
 type Placement = {
+  id?: string;
   model: string;
   layer: Layer;
   x: number;
@@ -131,7 +133,12 @@ const loungeModels = {
   content: "exhibit_camera",
 };
 
-export function assemble(level: Level, district: string, company: Company = "game") {
+export function assemble(
+  level: Level,
+  district: string,
+  company: Company = "game",
+  edits?: readonly Furniture[],
+) {
   const parts: Placement[] = [];
   function place(
     model: string,
@@ -177,7 +184,7 @@ export function assemble(level: Level, district: string, company: Company = "gam
   function room(id: string, x: number, z: number) {
     const { model, props } = office[id];
     place(model, x, z);
-    if (id === "lobby" && level !== "office") {
+    if (!edits && id === "lobby" && level !== "office") {
       const exhibits =
         company === "game" ? ["ken", "luna"] : ["exhibit_award", loungeModels[company]];
       exhibits.forEach((name, i) => {
@@ -194,10 +201,10 @@ export function assemble(level: Level, district: string, company: Company = "gam
       });
       return;
     }
-    for (const prop of props)
+    for (const prop of edits ? edits.filter((item) => item.room === id) : props)
       parts.push({
         ...prop,
-        model: prop.model === "prop_arcade" ? loungeModels[company] : prop.model,
+        model: !edits && prop.model === "prop_arcade" ? loungeModels[company] : prop.model,
         x: x + prop.x,
         z: z + prop.z,
         layer: "furniture",

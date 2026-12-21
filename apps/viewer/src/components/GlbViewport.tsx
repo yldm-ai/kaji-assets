@@ -17,6 +17,7 @@ import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { assetUrl, formatBytes, hasPreviewVariant, previewAssetUrl } from "../api.ts";
+import { editableSurfaces, type ModelEdit, type Surface } from "../editor/model.ts";
 import { createRenderScheduler } from "../renderScheduler.ts";
 
 type CameraPreset = "iso" | "front" | "back" | "left" | "right" | "top";
@@ -207,6 +208,8 @@ export interface CameraLink {
   listeners: Set<(pose: CameraPose) => void>;
 }
 interface GlbViewportProps {
+  edit?: ModelEdit;
+  onSource?: (bytes: ArrayBuffer, surfaces: Surface[]) => void;
   link?: CameraLink;
   asset: AssetEntry;
 }
@@ -214,6 +217,7 @@ interface GlbViewportProps {
 interface SceneHandle {
   connect: (link: CameraLink) => () => void;
   applyPreset: (preset: CameraPreset) => void;
+  redraw: () => void;
   setModel: (root: THREE.Object3D, id: string) => void;
   clearModel: () => void;
   setWireframe: (enabled: boolean) => void;
@@ -223,7 +227,7 @@ interface SceneHandle {
   setBackdrop: (mode: BackdropMode) => void;
 }
 
-export function GlbViewport({ asset, link }: GlbViewportProps) {
+export function GlbViewport({ asset, link, edit, onSource }: GlbViewportProps) {
   const t = useMessages();
   const hostRef = useRef<HTMLDivElement>(null);
   const handleRef = useRef<SceneHandle | null>(null);
@@ -253,7 +257,13 @@ export function GlbViewport({ asset, link }: GlbViewportProps) {
   const backdropRef = useRef(backdrop);
   backdropRef.current = backdrop;
 
-  const previewAvailable = hasPreviewVariant(asset);
+  const latestEdit = useRef(edit);
+  latestEdit.current = edit;
+  const applyEdit = useRef<((value: ModelEdit) => void) | null>(null);
+  useEffect(() => {
+    if (edit) applyEdit.current?.(edit);
+  }, [edit]);
+  const previewAvailable = !edit && hasPreviewVariant(asset);
   const effectiveQuality: QualityMode = previewAvailable ? quality : "full";
   const modelUrl = effectiveQuality === "preview" ? previewAssetUrl(asset) : assetUrl(asset);
   const expectedBytes =
@@ -488,6 +498,7 @@ export function GlbViewport({ asset, link }: GlbViewportProps) {
     };
 
     handleRef.current = {
+      redraw: () => scheduler.request(2),
       connect: (link) => {
         pair = link;
         link.listeners.add(follow);
@@ -613,7 +624,22 @@ export function GlbViewport({ asset, link }: GlbViewportProps) {
           disposeObject(gltf.scene);
           return;
         }
-        handleRef.current?.setModel(gltf.scene, asset.id);
+        const value = latestEdit.current;
+        if (value && onSource) {
+          const frame = new THREE.Group();
+          frame.add(gltf.scene);
+          const materials = editableSurfaces(gltf);
+          handleRef.current?.setModel(frame, asset.id);
+          applyEdit.current = (next) => {
+            gltf.scene.position.set(next.x, next.y, next.z);
+            gltf.scene.rotation.y = next.yaw;
+            gltf.scene.scale.setScalar(next.scale);
+            materials.apply(next);
+            handleRef.current?.redraw();
+          };
+          applyEdit.current(value);
+          onSource(buffer, materials.surfaces);
+        } else handleRef.current?.setModel(gltf.scene, asset.id);
         if (!cached) setCachedBuffer(modelUrl, buffer);
         setStatus(null);
       } catch (err) {
@@ -631,9 +657,10 @@ export function GlbViewport({ asset, link }: GlbViewportProps) {
 
     return () => {
       cancelled = true;
+      applyEdit.current = null;
       controller.abort();
     };
-  }, [modelUrl, expectedBytes, asset.id, attempt, contextVersion]);
+  }, [modelUrl, expectedBytes, asset.id, attempt, contextVersion, onSource]);
 
   useEffect(() => {
     handleRef.current?.setWireframe(wireframe);

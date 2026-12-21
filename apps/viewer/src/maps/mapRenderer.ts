@@ -11,6 +11,7 @@ import {
   type MapRoute,
   type View,
 } from "./mapScene.ts";
+import type { Furniture } from "../editor/office.ts";
 import scene from "./scene.json";
 
 function release(model: THREE.Object3D) {
@@ -83,9 +84,14 @@ export function createMapRenderer(canvas: HTMLCanvasElement) {
   }
   let generation = 0;
   const effects: Array<{ model: string; frame: THREE.Group; x: number; y: number; z: number }> = [];
-  async function show(level: Level, district: string, company: Company) {
+  async function show(
+    level: Level,
+    district: string,
+    company: Company,
+    edits?: readonly Furniture[],
+  ) {
     const current = ++generation;
-    const parts = assemble(level, district, company);
+    const parts = assemble(level, district, company, edits);
     const models = await Promise.all(
       parts.map(({ model }) => {
         if (!cache.has(model))
@@ -102,7 +108,7 @@ export function createMapRenderer(canvas: HTMLCanvasElement) {
     if (signal.aborted || current !== generation) return;
     for (const layer of Object.values(layers)) layer.clear();
     effects.length = 0;
-    parts.forEach(({ model, x, y, z, yaw, scale, layer }, i) => {
+    parts.forEach(({ model, x, y, z, yaw, scale, layer, id }, i) => {
       // Each actor occurs once. Keep its skeleton intact and share immutable mesh resources for props.
       const instance =
         scene.cast.includes(model) || scene.staff.includes(model) ? models[i] : models[i].clone();
@@ -112,6 +118,7 @@ export function createMapRenderer(canvas: HTMLCanvasElement) {
         layers.exhibits.add(stand);
       }
       const frame = new THREE.Group();
+      if (id) frame.name = id;
       frame.position.set(x, y, z);
       frame.rotation.y = yaw;
       frame.scale.setScalar(scale);
@@ -308,6 +315,7 @@ export function createMapRenderer(canvas: HTMLCanvasElement) {
   }
   return {
     show,
+    editing: { world, furniture: layers.furniture, camera: () => camera, render },
     focus,
     move,
     visibility(furniture: boolean, actors: boolean, pet: boolean, effectsEnabled: boolean) {
