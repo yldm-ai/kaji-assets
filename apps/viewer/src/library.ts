@@ -19,6 +19,19 @@ export function manifestStatus({ manifest, contentHash }: AssetEntry) {
   return contentHash === manifest.sha256 ? "verified" : "hashMismatch";
 }
 
+export function modelThumbnailKey(item: AssetEntry) {
+  if (item.kind !== "glb") return;
+  if (item.category === "runtime") {
+    if (item.contentHash) return `runtime-${item.name}-${item.contentHash.slice(0, 12)}`;
+    return;
+  }
+  const status = manifestStatus(item);
+  // Older catalogs report size matches but lack a scanned digest. Only use the expected digest for the thumbnail.
+  const legacy = status === "registered" && item.manifest?.sizeMatches === true;
+  if (!item.manifest?.sha256 || !(status === "verified" || legacy)) return;
+  return `${item.name}-${item.manifest.sha256.slice(0, 12)}`;
+}
+
 export function displayName(name: string) {
   return name === "ceo"
     ? "CEO"

@@ -14,7 +14,7 @@ import { type RefObject, useEffect, useRef } from "react";
 import { assetUrl, formatBytes, formatNumber } from "../api.ts";
 import {
   groupFor,
-  manifestStatus,
+  modelThumbnailKey,
   type CategoryFilter,
   type SortOrder,
   displayName,
@@ -49,10 +49,8 @@ const thumbnails = import.meta.glob<string>("../thumbnails/*.webp", {
 
 function thumbnail(item: AssetEntry) {
   if (item.kind === "image") return assetUrl(item);
-  if (item.category === "runtime" && item.contentHash)
-    return thumbnails[`../thumbnails/runtime-${item.name}-${item.contentHash.slice(0, 12)}.webp`];
-  if (!item.manifest?.sha256 || manifestStatus(item) !== "verified") return;
-  return thumbnails[`../thumbnails/${item.name}-${item.manifest.sha256.slice(0, 12)}.webp`];
+  const key = modelThumbnailKey(item);
+  return key ? thumbnails[`../thumbnails/${key}.webp`] : undefined;
 }
 
 export function Sidebar({
@@ -77,6 +75,7 @@ export function Sidebar({
   onReset,
 }: SidebarProps) {
   const t = useMessages();
+  const runtimeCount = catalog?.counts.runtime ?? 0;
   const current = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     current.current?.scrollIntoView({ block: "nearest" });
@@ -114,6 +113,7 @@ export function Sidebar({
         {(["sources", "runtime"] as const).map((key) => (
           <button
             key={key}
+            disabled={key === "runtime" && !runtimeCount}
             aria-pressed={runtime === (key === "runtime")}
             onClick={() => onRuntimeChange(key === "runtime")}
           >
@@ -121,8 +121,8 @@ export function Sidebar({
             <span>
               {catalog
                 ? key === "runtime"
-                  ? catalog.counts.runtime
-                  : catalog.assets.length - catalog.counts.runtime
+                  ? runtimeCount
+                  : catalog.assets.length - runtimeCount
                 : "–"}
             </span>
           </button>

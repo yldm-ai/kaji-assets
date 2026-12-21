@@ -4,7 +4,8 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { AssetEntry } from "@kaji-assets/catalog/types";
-import { resolveAssetFile, scanCatalog } from "@kaji-assets/catalog/scan";
+// Bundle the scanner with the config so Vite restarts the middleware when the catalog code changes.
+import { resolveAssetFile, scanCatalog } from "../../packages/catalog/src/scan.ts";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig, type Plugin } from "vite-plus";
@@ -12,6 +13,8 @@ import { defineConfig, type Plugin } from "vite-plus";
 const appDir = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(appDir, "../..");
 const isStaticExport = process.env.KAJI_STATIC_EXPORT === "1";
+// Keep the preload and the viewer on the same catalog schema after upgrades.
+const catalogPath = "catalog.json?v=2";
 const pagesOutDir = path.resolve(appDir, "dist-pages");
 
 const MIME_TYPES: Record<string, string> = {
@@ -191,7 +194,7 @@ function kajiAssetsPlugin(): Plugin {
           tag: "link",
           attrs: {
             rel: "preload",
-            href: "./catalog.json",
+            href: `./${catalogPath}`,
             as: "fetch",
             crossorigin: "anonymous",
           },
@@ -213,6 +216,7 @@ function kajiAssetsPlugin(): Plugin {
 }
 
 export default defineConfig({
+  define: { "import.meta.env.VITE_CATALOG_PATH": JSON.stringify(catalogPath) },
   base: isStaticExport ? (process.env.VIEWER_BASE ?? "./") : "/",
   plugins: [react(), tailwindcss(), kajiAssetsPlugin()],
   build: isStaticExport
