@@ -1,4 +1,4 @@
-import { officeDraft } from "../drafts.ts";
+import { officeDraft, layoutDraft, restoreDraft } from "../drafts.ts";
 import { useEffect, useRef, useState } from "react";
 import { Armchair, Copy, Grid2x2, Lock, Orbit, Plus, RotateCcw, Trash2 } from "lucide-react";
 import { useMessages } from "../i18n.ts";
@@ -6,7 +6,7 @@ import { useWebTools, transformPatch, type BatchInput } from "../webmcp.ts";
 import { displayName } from "../library.ts";
 import { createMapRenderer } from "../maps/mapRenderer.ts";
 import { levels, type Level, type MapRoute } from "../maps/mapScene.ts";
-import scene from "../maps/scene.json";
+import { initialLayout, roomCenters, validLayout } from "./layout.ts";
 import {
   batchFurniture,
   initialOffice,
@@ -38,6 +38,7 @@ export function OfficeEditor({
   const m = t.editor;
   const name = (model: string) =>
     m.props[model as keyof typeof m.props] ?? displayName(model.replace(/^prop_/, ""));
+  const [layout] = useState(() => restoreDraft(layoutDraft, initialLayout, validLayout));
   const { current, change, controls } = useDraft(officeDraft, initialOffice, validOffice);
   const [level, setLevel] = useState<Floor>(map.level === "skyport" ? "office" : map.level);
   const [room, setRoom] = useState(map.room || "floor");
@@ -106,7 +107,7 @@ export function OfficeEditor({
     if (!renderer) return;
     let live = true;
     setStatus("loading");
-    void renderer.show(level, "", "game", latest.current.current).then(
+    void renderer.show(level, "", "game", latest.current.current, layout).then(
       () => {
         if (live) {
           rendered((n) => n + 1);
@@ -120,18 +121,18 @@ export function OfficeEditor({
     return () => {
       live = false;
     };
-  }, [level, topology, attempt]);
+  }, [level, topology, attempt, layout]);
   useEffect(() => {
-    engine.current?.focus({ level, room: focusRoom }, view);
-  }, [level, focusRoom, view, attempt]);
+    engine.current?.focus({ level, room: focusRoom }, view, layout);
+  }, [level, focusRoom, view, attempt, layout]);
   useEffect(() => {
     if (status === "ready")
       picker.current?.sync(
         current,
         selected?.id ?? "",
-        new Map(scene.floors[level].rooms.map((r) => [r.id, r])),
+        new Map(roomCenters(layout, level).map((r) => [r.id, r])),
       );
-  }, [level, current, selected, status, generation]);
+  }, [level, current, selected, status, generation, layout]);
 
   function openRoom(next: string) {
     setRoom(next);
@@ -188,7 +189,7 @@ export function OfficeEditor({
         return { retrying: true };
       }
       if (!engine.current) throw new Error("Map unavailable");
-      if (input.reset) engine.current.focus({ level, room: focusRoom }, view);
+      if (input.reset) engine.current.focus({ level, room: focusRoom }, view, layout);
       return { level, view, status, ...engine.current.cameraControl(input) };
     },
     furniture: ({ room = activeRoom }) => {
@@ -199,6 +200,8 @@ export function OfficeEditor({
         status,
         room,
         rooms: roomIds,
+        center: roomCenters(layout, level).find((r) => r.id === room),
+        walls: layout.walls.filter((w) => w.room === room),
         models: propModels,
         selected: selected?.id,
         items: current.filter((p) => p.room === room).map((p) => ({ ...p, locked: isLocked(p) })),
@@ -291,7 +294,7 @@ export function OfficeEditor({
               className="icon"
               title={t.reset}
               onClick={() =>
-                engine.current?.focus({ level, room: room === "floor" ? "" : room }, view)
+                engine.current?.focus({ level, room: room === "floor" ? "" : room }, view, layout)
               }
             >
               <RotateCcw />

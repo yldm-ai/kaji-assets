@@ -1,4 +1,4 @@
-import { storageKey } from "../drafts.ts";
+import { storageKey, restoreDraft } from "../drafts.ts";
 import {
   Upload,
   ArrowLeft,
@@ -18,16 +18,7 @@ export function useDraft<T>(id: string, initial: T, valid: (value: T) => boolean
   const key = storageKey(id);
   const [saved, setSaved] = useState(true);
   const [history, set] = useState(() => {
-    let current = initial;
-    try {
-      const raw = localStorage.getItem(key);
-      if (raw) {
-        const data = JSON.parse(raw);
-        if (valid(data)) current = data;
-      }
-    } catch {
-      /* Browser storage is optional. */
-    }
+    const current = restoreDraft(id, initial, valid);
     return { past: [] as T[], current, future: [] as T[], group: "", at: 0 };
   });
   const { past, current, future } = history;

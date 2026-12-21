@@ -328,7 +328,7 @@ const definitions = {
   ),
   model: tool(
     "model",
-    "Read the active model draft, material IDs and current material factors. Yaw is in radians. Wait until ready before editing.",
+    "Read the active model draft, node and bone hierarchy (id and parentId), material IDs and current material factors. Yaw is in radians. Wait until ready before editing.",
     {},
     [],
     true,

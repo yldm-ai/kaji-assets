@@ -2,7 +2,8 @@ import { useState, useEffect, useRef } from "react";
 import { Grid2x2, Orbit, RotateCcw, Trash2, Plus } from "lucide-react";
 import { createMapRenderer } from "../maps/mapRenderer.ts";
 import { levels, locations, type MapRoute } from "../maps/mapScene.ts";
-import { layoutDraft } from "../drafts.ts";
+import { initialOffice, validOffice } from "./office.ts";
+import { layoutDraft, officeDraft, restoreDraft } from "../drafts.ts";
 import { useMessages } from "../i18n.ts";
 import { useWebTools, checkFields, transformPatch, type LayoutInput } from "../webmcp.ts";
 import { EditorBar, TransformControls, Slider, useDraft } from "./Controls.tsx";
@@ -31,6 +32,7 @@ export function LayoutEditor({
   const room = map.room || locations(level)[0].id;
   const view = map.view === "plan" ? "plan" : "overview";
   const sky = level === "skyport";
+  const [furniture] = useState(() => restoreDraft(officeDraft, initialOffice, validOffice));
   const { current, change, controls } = useDraft<Layout>(layoutDraft, initialLayout, validLayout);
   const rooms = sky ? [] : roomCenters(current, level);
   const center = rooms.find((r) => r.id === room);
@@ -67,7 +69,7 @@ export function LayoutEditor({
     const renderer = engine.current;
     if (!renderer) return;
     let live = true;
-    void renderer.show(level, room, "game", undefined, current).then(
+    void renderer.show(level, room, "game", furniture, current).then(
       () => {
         if (live) setStatus("ready");
       },
@@ -78,7 +80,7 @@ export function LayoutEditor({
     return () => {
       live = false;
     };
-  }, [attempt, level, room, current]);
+  }, [attempt, level, room, current, furniture]);
   useEffect(focus, [attempt, level, room, view]);
   function save(next: Layout, key = "", strict = false) {
     if (!validLayout(next)) {
@@ -155,6 +157,7 @@ export function LayoutEditor({
       status,
       rooms,
       walls: current.walls,
+      furnitureCount: sky ? undefined : furniture.filter((f) => f.room === room).length,
       building: sky ? district(current, room) : undefined,
       available: locations(level).map((l) => l.id),
     }),

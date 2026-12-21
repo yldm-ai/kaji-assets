@@ -13,7 +13,7 @@ import {
 import type { GLTF } from "three/examples/jsm/loaders/GLTFLoader.js";
 
 export type Transform = { x: number; y: number; z: number; yaw: number; scale: number };
-export type Joint = { id: number; name: string; bone: boolean };
+export type Joint = { id: number; parentId?: number; name: string; bone: boolean };
 export type Angles = { x: number; y: number; z: number };
 export type Finish = { texture?: string; color?: string; roughness?: number; metalness?: number };
 export type ModelEdit = Transform & {
@@ -101,7 +101,15 @@ export function editableSurfaces(gltf: GLTF, redraw: () => void) {
   gltf.scene.traverse((obj) => {
     const node = gltf.parser.associations.get(obj)?.nodes;
     if (node !== undefined) {
-      nodes.push({ id: node, name: obj.name || String(node), bone: obj instanceof Bone });
+      let parent = obj.parent;
+      while (parent && gltf.parser.associations.get(parent)?.nodes === undefined)
+        parent = parent.parent;
+      nodes.push({
+        id: node,
+        parentId: parent ? gltf.parser.associations.get(parent)?.nodes : undefined,
+        name: obj.name || String(node),
+        bone: obj instanceof Bone,
+      });
       const start = obj.quaternion.clone();
       pose.push((edit, weight) => {
         const angle = edit.pose?.[node];
