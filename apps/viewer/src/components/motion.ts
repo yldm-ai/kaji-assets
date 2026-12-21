@@ -1,4 +1,4 @@
-import { kenStride, walkingArm } from "./kenStride.ts";
+import { kenStride } from "./kenStride.ts";
 import { bindSource } from "./sourceRig.ts";
 import {
   AnimationClip,
@@ -43,17 +43,21 @@ function gameClip(
   const sample = (skirt && samples[key + "_skirt"]) || samples[key];
   const unit = source?.unit ?? 1;
   const stride = source?.model === "ken" && (key === "walk" || key === "run");
+  const offsets = sample.tracks.height.map(
+    (v) => v * unit - (stride ? 0.018 * source.reference : 0),
+  );
   const tracks = stride
     ? kenStride(
         root,
         source.reference,
         key === "run",
         sample.duration,
-        sample.tracks.height.map((v) => (v * unit) / source.reference),
+        offsets.map((v) => v / source.reference),
       )
     : [];
   for (const [name, values] of Object.entries(sample.tracks)) {
-    if (stride && /^(leg|boot|shoe)[LR]$/.test(name)) continue;
+    if (stride && (/^(leg|boot|shoe)[LR]$/.test(name) || name === "armL" || name === "head"))
+      continue;
     const height = name === "height";
     if (!height && !root.getObjectByName(name)) continue;
     const count = values.length / (height ? 1 : 4);
@@ -63,16 +67,8 @@ function gameClip(
     );
     tracks.push(
       height
-        ? new NumberKeyframeTrack(
-            ".position[y]",
-            times,
-            values.map((v) => v * unit),
-          )
-        : new QuaternionKeyframeTrack(
-            name + ".quaternion",
-            times,
-            stride && name === "armL" ? walkingArm(values) : values,
-          ),
+        ? new NumberKeyframeTrack(".position[y]", times, offsets)
+        : new QuaternionKeyframeTrack(name + ".quaternion", times, values),
     );
   }
   return new AnimationClip(key, sample.duration, tracks);

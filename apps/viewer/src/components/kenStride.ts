@@ -30,14 +30,75 @@ export const kenLegs = [
   },
 ];
 
-// Lower the extended pointing arm before applying the game's shoulder swing.
-export function walkingArm(values: number[]) {
-  const rest = new Quaternion().setFromEuler(new Euler(0.67, -0.21, 0, "YXZ"));
-  const q = new Quaternion();
-  const result = values.slice();
-  for (let i = 0; i < values.length; i += 4)
-    q.fromArray(values, i).premultiply(rest).toArray(result, i);
-  return result;
+// Shift the trunk toward the loaded foot. The shoe targets subtract the same shift to keep their lateral contact fixed.
+function transfer(phase: number, running: boolean) {
+  return -(running ? 0.027 : 0.052) * Math.sin(phase * Math.PI * 2);
+}
+
+function bodyTracks(root: Object3D, reference: number, times: number[], running: boolean) {
+  const tracks = [];
+  const base = root.getObjectByName("coat")!.position;
+  const phases = times.map((_, i) => i / (times.length - 1));
+  tracks.push(
+    new VectorKeyframeTrack(
+      "coat.position",
+      times,
+      phases.flatMap((p) => [base.x + reference * transfer(p, running), base.y, base.z]),
+    ),
+  );
+  const angles = phases.map((p) => p * 2 * Math.PI);
+  const swing = running ? 0.51 : 0.405;
+  const twist = running ? 0.182 : 0.14;
+  function turn(name: string, pose: (t: number) => Euler) {
+    const q = new Quaternion();
+    tracks.push(
+      new QuaternionKeyframeTrack(
+        name + ".quaternion",
+        times,
+        angles.flatMap((t) => q.setFromEuler(pose(t)).toArray()),
+      ),
+    );
+  }
+  turn("waist", (t) => new Euler(0, 0.12 * Math.cos(t), -0.058 * Math.sin(t)));
+  turn(
+    "chest",
+    (t) =>
+      new Euler(
+        (running ? 0.17 : 0.052) + 0.024 * Math.cos(2 * t - 0.32),
+        -twist * Math.cos(t - 0.22),
+        0.053 * Math.sin(t - 0.19),
+        "YXZ",
+      ),
+  );
+  turn(
+    "head",
+    (t) =>
+      new Euler(
+        (running ? -0.105 : -0.035) - 0.036 * Math.cos(2 * t - 0.68),
+        twist * 0.72 * Math.cos(t - 0.39),
+        -0.035 * Math.sin(t - 0.54),
+      ),
+  );
+  turn(
+    "satchel",
+    (t) =>
+      new Euler(0.082 * Math.cos(t - 0.94), -0.046 * Math.cos(t - 0.5), 0.034 * Math.sin(t - 0.64)),
+  );
+  // Keep the bag clear as the elbow leads and the hand follows. Curl the extended finger toward the palm.
+  turn(
+    "shoulderL",
+    (t) =>
+      new Euler(1.47 + swing * Math.cos(t - 0.13), -0.133, -0.374 - 0.066 * Math.cos(t), "ZXY"),
+  );
+  turn(
+    "elbowL",
+    (t) => new Euler((running ? -1.025 : -0.635) + 0.205 * Math.cos(t - 0.57), 0.1, 0),
+  );
+  turn("wristL", (t) => new Euler(-0.024 + 0.14 * Math.sin(t - 0.7), 0.09, -0.18));
+  turn("indexL", (t) => new Euler(1.05, 1.57 + 0.04 * Math.sin(t), 0, "YXZ"));
+  turn("indexTipL", () => new Euler(0.58, 1.48, 0, "YXZ"));
+  turn("thumbL", () => new Euler(-0.28, -1.18, 0));
+  return tracks;
 }
 
 const xAxis = new Vector3(1, 0, 0);
@@ -51,10 +112,10 @@ export function kenStride(
   duration: number,
   heights: number[],
 ) {
-  const tracks = [];
   const stance = running ? 0.4 : 0.56;
   const reach = running ? 0.21 : 0.168;
   const times = Array.from({ length: 101 }, (_, i) => (duration * i) / 100);
+  const tracks = bodyTracks(root, reference, times, running);
   for (const { side, sign, knee, ankle, up, forward, sole } of kenLegs) {
     const hip = root
       .getObjectByName("leg" + side)!
@@ -77,12 +138,18 @@ export function kenStride(
       calfPos: number[] = [],
       footPos: number[] = [];
     for (let i = 0; i < times.length; i++) {
+      const shift = transfer(i / 100, running);
       const phase = (i / 100 + (sign > 0 ? 0.5 : 0)) % 1;
       const swing = Math.max(0, (phase - stance) / (1 - stance));
       const lift = Math.sin(swing * Math.PI) ** 2;
       // Constant ground speed during support, smooth recovery and toe clearance in flight.
       const z =
-        swing === 0 ? reach * (1 - (2 * phase) / stance) : -reach * Math.cos(Math.PI * swing);
+        swing === 0
+          ? reach * (1 - (2 * phase) / stance)
+          : reach *
+            (2 * MathUtils.smoothstep(swing, 0, 1) -
+              1 -
+              ((2 * (1 - stance)) / stance) * swing * (1 - swing) * (1 - 2 * swing));
       const pitch = lift * ((running ? 0.65 : 0.34) * Math.sin(2 * Math.PI * swing) + 0.12);
       const sample = (i * (heights.length - 1)) / 100;
       const a = Math.floor(sample);
@@ -93,7 +160,7 @@ export function kenStride(
       );
       // Raising the heel also lowers the toe relative to the ankle.
       const clearance = lift * (running ? 0.145 : 0.095) + 0.156 * Math.max(0, Math.sin(pitch));
-      const target = new Vector3(sign * 0.098, sole - height + clearance, z - 0.048);
+      const target = new Vector3(sign * 0.098 - shift, sole - height + clearance, z - 0.048);
       const drop = hip.y - target.y;
       const distance = Math.hypot(drop, z);
       const thigh = 0.293,
@@ -107,7 +174,7 @@ export function kenStride(
       );
       const angle = Math.atan2(z, drop) + bend;
       const joint = new Vector3(
-        sign * 0.09,
+        sign * 0.09 - shift * 0.75,
         hip.y - thigh * Math.cos(angle),
         thigh * Math.sin(angle) - 0.048,
       );
