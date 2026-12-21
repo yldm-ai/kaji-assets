@@ -200,7 +200,7 @@ class BatchSyncTests(unittest.TestCase):
         if not yq:
             self.skipTest("yq not installed")
         yaml_files = sorted((STUDIO / "cast" / "specs").glob("*.yaml"))
-        self.assertEqual(len(yaml_files), 8)
+        self.assertEqual(len(yaml_files), 9)
         for path in yaml_files:
             parsed = batch_sync.load_yaml(path)
             expected = json.loads(subprocess.check_output([yq, "-o=json", ".", str(path)], text=True))
