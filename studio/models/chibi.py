@@ -13,6 +13,7 @@ from mathutils.bvhtree import BVHTree
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import cast_bones
 import rig
 
 # Showcase meshes include the sculpt adjustments and packed 4096 px paintings.
@@ -163,28 +164,192 @@ def hairpin(ob, role, cfg):
     ob.data.update()
 
 
+def _strip_duplicate_emission(mat):
+    """Strip emissive copies of baseColor that showcase exports add (which blow out PBR highlights)."""
+    if not mat or not mat.use_nodes or not mat.node_tree:
+        return
+    tree = mat.node_tree
+    shader = next((n for n in tree.nodes if n.type == "BSDF_PRINCIPLED"), None)
+    if shader is None:
+        return
+    for link in list(shader.inputs["Emission Color"].links):
+        tree.links.remove(link)
+    shader.inputs["Emission Strength"].default_value = 0
+    shader.inputs["Specular IOR Level"].default_value = .5
+
+
+def _import_character(path):
+    """Import a character GLB, supporting both legacy single-mesh showcase sculptures and standard parted/pre-rigged A-Pose characters."""
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    bpy.ops.import_scene.gltf(filepath=path)
+    meshes = [o for o in bpy.context.scene.objects if o.type == "MESH"]
+    armatures = [o for o in bpy.context.scene.objects if o.type == "ARMATURE"]
+    if not meshes:
+        sys.exit(f"chibi.py: expected at least one mesh in {path}, found none")
+
+    # Legacy showcase sculpture: single unrigged mesh without vertex groups.
+    is_legacy = len(meshes) == 1 and not armatures and len(meshes[0].vertex_groups) == 0
+    if is_legacy:
+        ob = meshes[0]
+        ob.name = ob.data.name = "body"
+        bpy.context.view_layer.objects.active = ob
+        ob.select_set(True)
+        bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+        bm = bmesh.new()
+        bm.from_mesh(ob.data)
+        bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-6)
+        bm.to_mesh(ob.data)
+        bm.free()
+        return ob, None
+
+    # Record world-space bone X positions from imported armature(s) before clearing them so VRM L/R maps cleanly to Kaji's -X/+X pivots.
+    bone_x = {}
+    for arm in armatures:
+        for b in arm.data.bones:
+            world_head = arm.matrix_world @ b.head_local
+            bone_x[b.name] = rig.b2g(world_head)[0]
+
+    # Bake mesh transforms and join parted meshes into one skinned body while preserving materials, UVs, and vertex groups.
+    bpy.ops.object.select_all(action="DESELECT")
+    for m in meshes:
+        m.parent = None
+        for mod in list(m.modifiers):
+            if mod.type == "ARMATURE":
+                m.modifiers.remove(mod)
+        m.select_set(True)
+    bpy.context.view_layer.objects.active = meshes[0]
+    bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+    if len(meshes) > 1:
+        bpy.ops.object.join()
+    ob = bpy.context.view_layer.objects.active
+    ob.name = ob.data.name = "body"
+
+    for arm in armatures:
+        bpy.data.objects.remove(arm, do_unlink=True)
+    for o in list(bpy.context.scene.objects):
+        if o != ob:
+            bpy.data.objects.remove(o, do_unlink=True)
+
+    return ob, bone_x
+
+
+def skin_prerigged(ob, cfg, bone_x):
+    """Fit a pre-rigged A-Pose character to cfg's runtime height and fold its authored bone weights into CAST_JOINTS."""
+    points = np.array([rig.b2g(v.co) for v in ob.data.vertices])
+    x, y, z = points.T
+    y_min, y_max = float(y.min()), float(y.max())
+    height = max(y_max - y_min, 1e-6)
+    cx = (float(x.min()) + float(x.max())) / 2.0
+    cz = (float(z.min()) + float(z.max())) / 2.0
+    scale = (cfg.TOP - cfg.SOLE) / height
+    points[:, 0] = (points[:, 0] - cx) * scale
+    points[:, 1] = (points[:, 1] - y_min) * scale + cfg.SOLE
+    points[:, 2] = (points[:, 2] - cz) * scale
+    for v, p in zip(ob.data.vertices, points):
+        v.co = rig.g2b(p)
+    ob.data.update()
+
+    # Read authored vertex weights and map source bones (Kaji CAST_JOINTS or VRM 1.0 Humanoid) into CAST_JOINTS.
+    group_names = {g.index: g.name for g in ob.vertex_groups}
+    bone_map = {
+        name: cast_bones.map_bone_to_kaji(name, (bone_x[name] - cx) * scale if name in bone_x else None)
+        for name in group_names.values()
+    }
+    raw_weights = []
+    for v in ob.data.vertices:
+        vw = {}
+        for g in v.groups:
+            bname = group_names.get(g.group)
+            if bname and g.weight > 0:
+                vw[bname] = vw.get(bname, 0.0) + float(g.weight)
+        raw_weights.append(vw)
+    folded = cast_bones.fold_vertex_weights(raw_weights, bone_map, max_influences=4)
+
+    ob.vertex_groups.clear()
+    kaji_groups = {name: ob.vertex_groups.new(name=name) for name in cast_bones.CAST_JOINTS}
+    for vi, vw in enumerate(folded):
+        for jname, w in vw.items():
+            if w > 1e-4:
+                kaji_groups[jname].add([vi], float(w), "REPLACE")
+
+    armature = rig.armature(cfg)
+    ob.parent = armature
+    ob.modifiers.new("skin", "ARMATURE").object = armature
+
+    # Preserve authored face and double-sided lining/cape materials; normalize names so rig.normalize_joints() and TestSkyportCast succeed.
+    mats = ob.data.materials
+    face_slot = None
+    has_double_sided = False
+    for idx, mat in enumerate(mats):
+        _strip_duplicate_emission(mat)
+        low = mat.name.lower()
+        if face_slot is None and ("face" in low or "eye" in low or "mouth" in low):
+            mat.name = "face"
+            mat.use_backface_culling = True
+            face_slot = idx
+        elif "cape" in low or "lining" in low or "skirt" in low or not mat.use_backface_culling:
+            mat.use_backface_culling = False
+            has_double_sided = True
+        else:
+            mat.use_backface_culling = True
+
+    if face_slot is None and len(mats) > 0:
+        # Fall back to upper front head region when a multi-part mesh lacks an explicit face material slot.
+        y_pts = points[:, 1]
+        face_mask = (y_pts > cfg.TOP * 0.58) & (np.abs(points[:, 0]) < 0.30) & (points[:, 2] > 0.02)
+        face_mat = mats[0].copy()
+        face_mat.name = "face"
+        face_mat.use_backface_culling = True
+        mats.append(face_mat)
+        fslot = len(mats) - 1
+        for poly in ob.data.polygons:
+            if sum(face_mask[v] for v in poly.vertices) >= 2:
+                poly.material_index = fslot
+
+    if not has_double_sided and len(mats) > 0:
+        y_pts = points[:, 1]
+        lining_mask = (y_pts < cfg.TOP * 0.45) & (points[:, 2] < -0.05)
+        cape_mat = mats[0].copy()
+        cape_mat.name = "cape"
+        cape_mat.use_backface_culling = False
+        mats.append(cape_mat)
+        cslot = len(mats) - 1
+        assigned = False
+        for poly in ob.data.polygons:
+            if poly.material_index != face_slot and sum(lining_mask[v] for v in poly.vertices) >= 2:
+                poly.material_index = cslot
+                assigned = True
+        if not assigned:
+            # Keep at least one non-face material double-sided if no rear hem exists.
+            cape_mat.use_backface_culling = False
+            for poly in ob.data.polygons:
+                if poly.material_index != face_slot:
+                    poly.material_index = cslot
+                    break
+    ob.data.update()
+
+
 def build(role, source, out):
     record = SOURCES[role]
     path = str(source / record["file"])
     rig.check_source(path, record)
     cfg = rig.load_config(role)
-    ob = rig.import_mesh(path)
+    ob, bone_x = _import_character(path)
     ob.animation_data_clear()
-    ob.shape_key_clear()
     # Keep the sculpt's own UV islands and thin curls. Voxel remeshing fuses the ribbons to the hair and rebaking projects their colour onto the cheeks.
     bpy.ops.object.shade_smooth()
-    # Showcase lights the albedo twice through an emissive copy. Use the painted map alone under the scene lights.
-    mat = ob.data.materials[0]
-    mat.name = "costume"
-    tree = mat.node_tree
-    shader = next(n for n in tree.nodes if n.type == "BSDF_PRINCIPLED")
-    for link in list(shader.inputs["Emission Color"].links):
-        tree.links.remove(link)
-    shader.inputs["Emission Strength"].default_value = 0
-    shader.inputs["Specular IOR Level"].default_value = .5
-    skin(ob, role, cfg)
+    if bone_x is None:
+        ob.shape_key_clear()
+        # Showcase lights the albedo twice through an emissive copy. Use the painted map alone under the scene lights.
+        mat = ob.data.materials[0]
+        mat.name = "costume"
+        _strip_duplicate_emission(mat)
+        skin(ob, role, cfg)
+    else:
+        skin_prerigged(ob, cfg, bone_x)
     for staff in ([False] if role == "ceo" else [False, True]):
         if staff:
+            ob.shape_key_clear()
             rig.reduce(ob, 40000)
             ob.data.validate()
             if len(ob.data.polygons) > 44000:
@@ -192,7 +357,8 @@ def build(role, source, out):
         dst = str(out / (role + ("_staff" if staff else "") + ".glb"))
         original = ob.data
         ob.data = original.copy()
-        hairpin(ob, role, cfg)
+        if bone_x is None:
+            hairpin(ob, role, cfg)
         rig.export(ob, dst, 2048 if staff else 4096)
         rig.normalize_joints(dst, cfg)
         ob.data = original

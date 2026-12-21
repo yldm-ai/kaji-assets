@@ -11,6 +11,8 @@
     "check": "vp check && pnpm -r typecheck",
     "test": "vp test run",
     "sources:verify": "python3 studio/rebuild.py --sources-only",
+    "studio:audit": "python3 studio/audit_spec.py",
+    "studio:test": "python3 -m unittest discover -s studio -p 'test_*.py'",
     "assets:rebuild": "python3 studio/rebuild.py"
   },
   "devDependencies": {
