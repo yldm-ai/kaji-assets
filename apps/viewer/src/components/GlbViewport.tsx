@@ -161,6 +161,43 @@ function setWireframe(root: THREE.Object3D, enabled: boolean): void {
   });
 }
 
+function refineLoadedModel(root: THREE.Object3D, maxAnisotropy: number): void {
+  const anisotropy = Math.min(8, Math.max(1, maxAnisotropy));
+  root.traverse((obj) => {
+    if (!(obj instanceof THREE.Mesh)) return;
+    obj.castShadow = true;
+    obj.receiveShadow = true;
+    const materials = Array.isArray(obj.material) ? obj.material : [obj.material];
+    for (const mat of materials) {
+      if (!(mat instanceof THREE.MeshStandardMaterial)) continue;
+      // Showcase cast exports copy baseColor into emissive (emissiveFactor ~0.68), which
+      // chibi.py strips for runtime; zeroing duplicate albedo-emissive prevents highlight blowout.
+      if (
+        mat.map &&
+        mat.emissiveMap &&
+        mat.map.source?.data &&
+        mat.map.source.data === mat.emissiveMap.source?.data
+      ) {
+        mat.emissiveIntensity = 0;
+        mat.needsUpdate = true;
+      }
+      for (const tex of [
+        mat.map,
+        mat.normalMap,
+        mat.roughnessMap,
+        mat.metalnessMap,
+        mat.emissiveMap,
+        mat.aoMap,
+      ]) {
+        if (tex) {
+          tex.anisotropy = anisotropy;
+          tex.needsUpdate = true;
+        }
+      }
+    }
+  });
+}
+
 interface CameraPose {
   offset: THREE.Vector3;
   pan: THREE.Vector3;
@@ -172,7 +209,6 @@ export interface CameraLink {
   pose?: CameraPose;
   listeners: Set<(pose: CameraPose) => void>;
 }
-
 interface GlbViewportProps {
   link?: CameraLink;
   asset: AssetEntry;
@@ -254,25 +290,46 @@ export function GlbViewport({ asset, link }: GlbViewportProps) {
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     renderer.setSize(container.clientWidth, container.clientHeight);
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 0.88;
+    renderer.toneMappingExposure = 0.94;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     container.replaceChildren(renderer.domElement);
+
+    const maxAnisotropy = renderer.capabilities.getMaxAnisotropy();
 
     const pmrem = new THREE.PMREMGenerator(renderer);
     const envTarget = pmrem.fromScene(new RoomEnvironment(), 0.04);
     scene.environment = envTarget.texture;
-    scene.environmentIntensity = 0.75;
+    scene.environmentIntensity = 0.68;
 
-    const keyLight = new THREE.DirectionalLight(0xfff5e8, 1.45);
-    keyLight.position.set(4, 7, 5);
+    const keyLight = new THREE.DirectionalLight(0xfff6ec, 1.25);
+    keyLight.position.set(3.5, 6.5, 4.5);
+    keyLight.castShadow = true;
+    keyLight.shadow.mapSize.set(1024, 1024);
+    keyLight.shadow.bias = -0.0004;
+    keyLight.shadow.normalBias = 0.015;
     scene.add(keyLight);
 
-    const fillLight = new THREE.DirectionalLight(0xc8dcf8, 0.55);
-    fillLight.position.set(-5, 3, -4);
+    const fillLight = new THREE.DirectionalLight(0xc8dcf8, 0.45);
+    fillLight.position.set(-4.5, 3, 3.5);
     scene.add(fillLight);
 
-    const hemiLight = new THREE.HemisphereLight(0xeef4ff, 0x1a1e28, 0.35);
+    const rimLight = new THREE.DirectionalLight(0xd8e8ff, 0.45);
+    rimLight.position.set(-2.5, 4.5, -5);
+    scene.add(rimLight);
+
+    const hemiLight = new THREE.HemisphereLight(0xeef4ff, 0x1a1e28, 0.3);
     scene.add(hemiLight);
+
+    const shadowPlane = new THREE.Mesh(
+      new THREE.PlaneGeometry(16, 16),
+      new THREE.ShadowMaterial({ opacity: 0.24 }),
+    );
+    shadowPlane.rotation.x = -Math.PI / 2;
+    shadowPlane.position.y = 0.001;
+    shadowPlane.receiveShadow = true;
+    scene.add(shadowPlane);
 
     const grid = new THREE.GridHelper(8, 32, 0x707583, 0x525563);
     grid.material.transparent = true;
@@ -398,6 +455,7 @@ export function GlbViewport({ asset, link }: GlbViewportProps) {
     const setModel = (root: THREE.Object3D, id: string) => {
       clearModel();
 
+      refineLoadedModel(root, maxAnisotropy);
       const box = new THREE.Box3().setFromObject(root);
       if (!box.isEmpty()) {
         const center = box.getCenter(new THREE.Vector3());
@@ -407,6 +465,18 @@ export function GlbViewport({ asset, link }: GlbViewportProps) {
         targetCenter.set(0, size.y * 0.5, 0);
         modelSize = size;
         fitModel(container.clientHeight);
+
+        // Fit directional shadow frustum tightly around the active model for crisp ground contact shadow.
+        const radius = Math.max(size.length() * 0.5, 0.25);
+        const extent = Math.max(radius * 1.6, 0.6);
+        keyLight.shadow.camera.left = -extent;
+        keyLight.shadow.camera.right = extent;
+        keyLight.shadow.camera.top = extent;
+        keyLight.shadow.camera.bottom = -extent;
+        keyLight.shadow.camera.near = 0.2;
+        keyLight.shadow.camera.far = extent * 12 + 8;
+        keyLight.shadow.camera.updateProjectionMatrix();
+        keyLight.position.set(extent * 1.8, extent * 3.2, extent * 2.2);
       }
       modelGroup.add(root);
       setWireframe(modelGroup, wireframeRef.current);
@@ -493,6 +563,8 @@ export function GlbViewport({ asset, link }: GlbViewportProps) {
       grid.dispose();
       axes.dispose();
       disposeObject(modelGroup);
+      shadowPlane.geometry.dispose();
+      shadowPlane.material.dispose();
       envTarget.dispose();
       pmrem.dispose();
       renderer.dispose();

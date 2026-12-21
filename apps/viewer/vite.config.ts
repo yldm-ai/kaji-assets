@@ -138,12 +138,14 @@ async function exportStaticPages(): Promise<void> {
       totalRawGlb += entry.bytes;
       try {
         const doc = await io.read(src);
+        const isCast = entry.category === "cast";
+        const maxTex = isCast ? 2048 : 1536;
         await doc.transform(
           textureCompress({
             encoder: sharp,
             targetFormat: "webp",
-            resize: [1024, 1024],
-            quality: 82,
+            resize: [maxTex, maxTex],
+            quality: isCast ? 88 : 86,
           }),
           meshopt({
             encoder: MeshoptEncoder,
