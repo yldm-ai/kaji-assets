@@ -1,5 +1,5 @@
 import { createReadStream } from "node:fs";
-import { stat } from "node:fs/promises";
+import { copyFile, mkdir, stat, writeFile } from "node:fs/promises";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -8,7 +8,10 @@ import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig, type Plugin } from "vite-plus";
 
-const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
+const appDir = path.dirname(fileURLToPath(import.meta.url));
+const repoRoot = path.resolve(appDir, "../..");
+const isStaticExport = process.env.KAJI_STATIC_EXPORT === "1";
+const pagesOutDir = path.resolve(appDir, "dist-pages");
 
 const MIME_TYPES: Record<string, string> = {
   ".glb": "model/gltf-binary",
@@ -94,11 +97,33 @@ function kajiAssetsPlugin(): Plugin {
     configurePreviewServer(server) {
       server.middlewares.use(middleware);
     },
+    async closeBundle() {
+      if (!isStaticExport) return;
+      const snapshot = await scanCatalog(repoRoot);
+      await mkdir(pagesOutDir, { recursive: true });
+      await writeFile(path.join(pagesOutDir, "catalog.json"), JSON.stringify(snapshot));
+      await writeFile(path.join(pagesOutDir, ".nojekyll"), "");
+      for (const entry of snapshot.assets) {
+        const src = resolveAssetFile(repoRoot, entry.relativePath);
+        if (!src) continue;
+        const dest = path.join(pagesOutDir, "files", ...entry.relativePath.split("/"));
+        await mkdir(path.dirname(dest), { recursive: true });
+        await copyFile(src, dest);
+      }
+      console.log(`Exported ${snapshot.assets.length} static assets to ${pagesOutDir}`);
+    },
   };
 }
 
 export default defineConfig({
+  base: isStaticExport ? (process.env.VIEWER_BASE ?? "./") : "/",
   plugins: [react(), tailwindcss(), kajiAssetsPlugin()],
+  build: isStaticExport
+    ? {
+        outDir: "dist-pages",
+        emptyOutDir: true,
+      }
+    : undefined,
   server: {
     host: "127.0.0.1",
     port: 4173,

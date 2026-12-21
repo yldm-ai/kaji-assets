@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "pnpm --filter @kaji-assets/viewer dev",
     "build": "vp run -r build",
+    "build:pages": "pnpm --filter @kaji-assets/viewer build:pages",
     "preview": "pnpm --filter @kaji-assets/viewer preview",
     "check": "vp check && pnpm -r typecheck",
     "test": "vp test run",
