@@ -1,3 +1,4 @@
+import { useMessages } from "../i18n.ts";
 import type { AssetEntry } from "@kaji-assets/catalog/types";
 import {
   Axis3d,
@@ -28,10 +29,10 @@ interface LoadStatus {
   total: number;
 }
 
-const BACKDROPS: Record<BackdropMode, { hex: number; label: string }> = {
-  dark: { hex: 0x0b0c0e, label: "Dark" },
-  neutral: { hex: 0x24262c, label: "Neutral" },
-  light: { hex: 0xe6e8ed, label: "Light" },
+const BACKDROPS: Record<BackdropMode, number> = {
+  dark: 0x0b0c0e,
+  neutral: 0x24262c,
+  light: 0xe6e8ed,
 };
 
 const PRESET_DIRS: Record<CameraPreset, [number, number, number]> = {
@@ -94,7 +95,7 @@ async function fetchGlbBuffer(
 
   const response = await fetch(url, { signal });
   if (!response.ok) {
-    throw new Error(`HTTP ${response.status} loading model`);
+    throw new Error(`HTTP ${response.status}`);
   }
 
   const headerLen = Number(response.headers.get("Content-Length") ?? "0");
@@ -176,6 +177,7 @@ interface SceneHandle {
 }
 
 export function GlbViewport({ asset }: GlbViewportProps) {
+  const t = useMessages();
   const hostRef = useRef<HTMLDivElement>(null);
   const handleRef = useRef<SceneHandle | null>(null);
   const [view, setView] = useState<CameraPreset | "custom">("iso");
@@ -186,7 +188,9 @@ export function GlbViewport({ asset }: GlbViewportProps) {
   const [backdrop, setBackdrop] = useState<BackdropMode>("neutral");
   const [quality, setQuality] = useState<QualityMode>("preview");
   const [status, setStatus] = useState<LoadStatus | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<{ kind: "webgl" } | { kind: "model"; detail: string } | null>(
+    null,
+  );
 
   const wireframeRef = useRef(wireframe);
   wireframeRef.current = wireframe;
@@ -213,7 +217,7 @@ export function GlbViewport({ asset }: GlbViewportProps) {
     if (!container) return;
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(BACKDROPS[backdropRef.current].hex);
+    scene.background = new THREE.Color(BACKDROPS[backdropRef.current]);
 
     const camera = new THREE.PerspectiveCamera(
       40,
@@ -230,7 +234,7 @@ export function GlbViewport({ asset }: GlbViewportProps) {
         powerPreference: "high-performance",
       });
     } catch {
-      setError("WebGL is unavailable. You can still browse and download the original file.");
+      setError({ kind: "webgl" });
       return;
     }
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
@@ -384,7 +388,7 @@ export function GlbViewport({ asset }: GlbViewportProps) {
         scheduler.request(4);
       },
       setBackdrop: (mode) => {
-        scene.background = new THREE.Color(BACKDROPS[mode].hex);
+        scene.background = new THREE.Color(BACKDROPS[mode]);
         scheduler.request(2);
       },
     };
@@ -466,7 +470,7 @@ export function GlbViewport({ asset }: GlbViewportProps) {
       } catch (err) {
         if (cancelled || controller.signal.aborted) return;
         setStatus(null);
-        setError(err instanceof Error ? err.message : "Failed to load GLB");
+        setError({ kind: "model", detail: err instanceof Error ? err.message : "" });
       }
     };
 
@@ -512,7 +516,7 @@ export function GlbViewport({ asset }: GlbViewportProps) {
           <label>
             <Box />
             <select
-              aria-label="Camera view"
+              aria-label={t.camera}
               value={autoRotate ? "custom" : view}
               onChange={(e) => {
                 setAutoRotate(false);
@@ -520,19 +524,19 @@ export function GlbViewport({ asset }: GlbViewportProps) {
               }}
             >
               <option disabled value="custom">
-                Custom
+                {t.custom}
               </option>
-              <option value="iso">Isometric</option>
-              <option value="front">Front</option>
-              <option value="back">Back</option>
-              <option value="left">Left</option>
-              <option value="right">Right</option>
-              <option value="top">Top</option>
+              <option value="iso">{t.iso}</option>
+              <option value="front">{t.front}</option>
+              <option value="back">{t.back}</option>
+              <option value="left">{t.left}</option>
+              <option value="right">{t.right}</option>
+              <option value="top">{t.top}</option>
             </select>
             <ChevronDown />
           </label>
           <button
-            title="Reset camera"
+            title={t.reset}
             onClick={() => {
               setAutoRotate(false);
               handleRef.current?.applyPreset("iso");
@@ -545,12 +549,12 @@ export function GlbViewport({ asset }: GlbViewportProps) {
           {(["dark", "neutral", "light"] as const).map((mode) => (
             <button
               key={mode}
-              title={BACKDROPS[mode].label + " backdrop"}
+              title={t[mode]}
               aria-pressed={backdrop === mode}
               onClick={() => setBackdrop(mode)}
             >
               <span
-                style={{ backgroundColor: "#" + BACKDROPS[mode].hex.toString(16).padStart(6, "0") }}
+                style={{ backgroundColor: "#" + BACKDROPS[mode].toString(16).padStart(6, "0") }}
               />
             </button>
           ))}
@@ -562,38 +566,34 @@ export function GlbViewport({ asset }: GlbViewportProps) {
           onClick={() => setQuality(quality === "full" ? "preview" : "full")}
           title={
             quality === "preview"
-              ? "Load full source (" + formatBytes(asset.bytes) + ")"
-              : "Load fast preview (" + formatBytes(asset.previewBytes ?? asset.bytes) + ")"
+              ? t.loadFull + " (" + formatBytes(asset.bytes) + ")"
+              : t.loadFast + " (" + formatBytes(asset.previewBytes ?? asset.bytes) + ")"
           }
         >
           <Sparkles />
-          {effectiveQuality === "preview" ? "Fast" : "Full"} · {formatBytes(expectedBytes)}
+          {effectiveQuality === "preview" ? t.fast : t.full} · {formatBytes(expectedBytes)}
         </button>
       )}
       <div className="tools model-tools">
         <button
-          title="Wireframe"
+          title={t.wireframe}
           aria-pressed={wireframe}
           onClick={() => setWireframeState(!wireframe)}
         >
           <Triangle />
-          Wire
+          {t.wire}
         </button>
-        <button title="Floor grid" aria-pressed={showGrid} onClick={() => setShowGrid(!showGrid)}>
+        <button title={t.floor} aria-pressed={showGrid} onClick={() => setShowGrid(!showGrid)}>
           <Grid3x3 />
-          Grid
+          {t.grid}
         </button>
-        <button
-          title="RGB axes (+X red, +Y green, +Z blue)"
-          aria-pressed={showAxes}
-          onClick={() => setShowAxes(!showAxes)}
-        >
+        <button title={t.axisColors} aria-pressed={showAxes} onClick={() => setShowAxes(!showAxes)}>
           <Axis3d />
-          Axes
+          {t.axes}
         </button>
         <i />
         <button
-          title="Turntable spin"
+          title={t.turntable}
           aria-pressed={autoRotate}
           onClick={() => {
             setView("custom");
@@ -601,7 +601,7 @@ export function GlbViewport({ asset }: GlbViewportProps) {
           }}
         >
           <RotateCw />
-          Spin
+          {t.spin}
         </button>
       </div>
 
@@ -616,7 +616,7 @@ export function GlbViewport({ asset }: GlbViewportProps) {
               <span className="truncate font-medium text-ink">{asset.name}</span>
               <span className="shrink-0 font-mono text-ink-subtle tabular-nums">
                 {status.phase === "decoding"
-                  ? "Decoding..."
+                  ? t.decoding
                   : pct !== null
                     ? `${pct}%`
                     : formatBytes(status.loaded)}
@@ -629,7 +629,7 @@ export function GlbViewport({ asset }: GlbViewportProps) {
               />
             </div>
             <div className="mt-1.5 flex items-center justify-between font-mono text-[10.5px] text-ink-tertiary tabular-nums">
-              <span>{effectiveQuality === "preview" ? "WebP preview" : "Full source"}</span>
+              <span>{effectiveQuality === "preview" ? t.preview : t.source}</span>
               <span>
                 {formatBytes(status.loaded)} / {formatBytes(status.total)}
               </span>
@@ -645,8 +645,10 @@ export function GlbViewport({ asset }: GlbViewportProps) {
           className="pointer-events-none absolute inset-0 flex items-center justify-center p-6"
         >
           <div className="max-w-md rounded-lg border border-hairline-strong bg-surface-1 p-4 text-[12.5px] text-ink-muted">
-            <div className="mb-1 font-medium text-ink">Failed to load model</div>
-            <div className="font-mono text-[11.5px] text-ink-subtle">{error}</div>
+            <div className="mb-1 font-medium text-ink">{t.modelFailed}</div>
+            <div className="font-mono text-[11.5px] text-ink-subtle">
+              {error.kind === "webgl" ? t.webgl : error.detail}
+            </div>
           </div>
         </div>
       )}

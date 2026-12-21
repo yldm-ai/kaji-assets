@@ -1,9 +1,11 @@
+import { useMessages } from "../i18n.ts";
 import type { AssetEntry } from "@kaji-assets/catalog/types";
 import { Grid2x2, Minus, Plus, Scan } from "lucide-react";
 import { useRef, useState } from "react";
 import { assetUrl } from "../api.ts";
 
 export function ArtViewport({ asset }: { asset: AssetEntry }) {
+  const t = useMessages();
   const [zoom, setZoom] = useState(1);
   const [checker, setChecker] = useState(true);
   const [dimensions, setDimensions] = useState("");
@@ -16,7 +18,12 @@ export function ArtViewport({ asset }: { asset: AssetEntry }) {
     if (next <= 1) setOffset({ x: 0, y: 0 });
   };
 
-  if (failed) return <p role="alert">Failed to load {asset.name}</p>;
+  if (failed)
+    return (
+      <p role="alert">
+        {t.imageFailed} · {asset.name}
+      </p>
+    );
   return (
     <div className="art-view">
       <div
@@ -50,16 +57,16 @@ export function ArtViewport({ asset }: { asset: AssetEntry }) {
       </div>
       <span className="dimensions">{dimensions}</span>
       <div className="tools">
-        <button title="Zoom out" disabled={zoom <= 0.25} onClick={() => scale(-0.25)}>
+        <button title={t.zoomOut} disabled={zoom <= 0.25} onClick={() => scale(-0.25)}>
           <Minus />
         </button>
         <span>{Math.round(zoom * 100)}%</span>
-        <button title="Zoom in" disabled={zoom >= 6} onClick={() => scale(0.25)}>
+        <button title={t.zoomIn} disabled={zoom >= 6} onClick={() => scale(0.25)}>
           <Plus />
         </button>
         <i />
         <button
-          title="Fit image"
+          title={t.fit}
           onClick={() => {
             setZoom(1);
             setOffset({ x: 0, y: 0 });
@@ -67,11 +74,7 @@ export function ArtViewport({ asset }: { asset: AssetEntry }) {
         >
           <Scan />
         </button>
-        <button
-          title="Transparency grid"
-          aria-pressed={checker}
-          onClick={() => setChecker(!checker)}
-        >
+        <button title={t.checker} aria-pressed={checker} onClick={() => setChecker(!checker)}>
           <Grid2x2 />
         </button>
       </div>

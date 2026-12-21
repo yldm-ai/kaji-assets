@@ -1,5 +1,7 @@
 import type { AssetCategory, AssetEntry } from "@kaji-assets/catalog/types";
 
+import { messages } from "./i18n.ts";
+
 export type CategoryFilter = "all" | AssetCategory;
 
 export function displayName(name: string) {
@@ -12,7 +14,13 @@ export function filterAssets(assets: AssetEntry[], category: CategoryFilter, que
   const terms = query.trim().toLowerCase().split(/\s+/);
   return assets.filter((asset) => {
     if (category !== "all" && asset.category !== category) return false;
-    const text = [asset.name, asset.category, asset.relativePath, asset.kind]
+    const text = [
+      asset.name,
+      asset.category,
+      asset.relativePath,
+      asset.kind,
+      ...Object.values(messages).map((labels) => labels[asset.category]),
+    ]
       .join(" ")
       .toLowerCase();
     return terms.every((term) => text.includes(term));

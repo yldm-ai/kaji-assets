@@ -13,7 +13,7 @@ export async function fetchCatalog(signal?: AbortSignal): Promise<CatalogSnapsho
   const url = isStaticCatalog ? withBase("catalog.json") : "/api/catalog";
   const response = await fetch(url, { signal });
   if (!response.ok) {
-    throw new Error(`Catalog request failed (${response.status})`);
+    throw new Error(`HTTP ${response.status}`);
   }
   return (await response.json()) as CatalogSnapshot;
 }
@@ -48,5 +48,5 @@ export function formatBytes(bytes: number): string {
 }
 
 export function formatNumber(n: number): string {
-  return n.toLocaleString("en-US");
+  return n.toLocaleString(document.documentElement.lang);
 }
