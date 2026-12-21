@@ -4,6 +4,10 @@ import {
   Boxes,
   Check,
   Columns2,
+  Copy,
+  WrapText,
+  ChevronUp,
+  ChevronDown,
   Link2,
   Unlink2,
   ChevronLeft,
@@ -29,10 +33,10 @@ import {
 import { assetUrl, fetchCatalog } from "./api.ts";
 import {
   type CategoryFilter,
-  type SortOrder,
   comparisonFor,
   filterAssets,
   readView,
+  readPreferences,
   selectionIndex,
   sortAssets,
   viewHash,
@@ -41,7 +45,7 @@ import { ArtViewport } from "./components/ArtViewport.tsx";
 import type { CameraLink } from "./components/GlbViewport.tsx";
 import { Inspector } from "./components/Inspector.tsx";
 import { Sidebar } from "./components/Sidebar.tsx";
-import { mapHash, readMap } from "./maps/mapScene.ts";
+import { mapHash, readMap, mapForAsset, type MapRoute } from "./maps/mapScene.ts";
 
 const MapExplorer = lazy(() => import("./maps/MapExplorer.tsx"));
 
@@ -54,9 +58,35 @@ function TextPreview({ asset }: { asset: AssetEntry }) {
   const [text, setText] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  const [query, setQuery] = useState("");
+  const [index, setIndex] = useState(0);
+  const [wrap, setWrap] = useState(true);
+  const match = useRef<HTMLElement>(null);
+  const positions = useMemo(() => {
+    if (!text || !query) return [];
+    const haystack = text.toLowerCase();
+    const needle = query.toLowerCase();
+    const offsets: number[] = [];
+    let offset = haystack.indexOf(needle);
+    while (offset >= 0) {
+      offsets.push(offset);
+      offset = haystack.indexOf(needle, offset + needle.length);
+    }
+    return offsets;
+  }, [text, query]);
+  const position = positions[index];
+  useEffect(() => {
+    match.current?.scrollIntoView({ block: "center", inline: "nearest" });
+  }, [position, query, wrap]);
+  function advance(delta: number) {
+    if (positions.length) setIndex((i) => (i + delta + positions.length) % positions.length);
+  }
   useEffect(() => {
     const controller = new AbortController();
-    void fetch(assetUrl(asset), { signal: controller.signal })
+    void fetch(assetUrl(asset), {
+      signal: controller.signal,
+      cache: attempt ? "reload" : "default",
+    })
       .then((response) => {
         if (!response.ok) throw new Error(response.statusText);
         return response.text();
@@ -71,7 +101,7 @@ function TextPreview({ asset }: { asset: AssetEntry }) {
   }, [asset, attempt]);
   if (failed)
     return (
-      <div role="alert">
+      <div className="preview-error" role="alert">
         {t.textFailed}{" "}
         <button
           onClick={() => {
@@ -85,9 +115,70 @@ function TextPreview({ asset }: { asset: AssetEntry }) {
     );
   if (text === null) return <div role="status">{t.scanning}</div>;
   return (
-    <pre className="file-text" tabIndex={0} aria-label={asset.name}>
-      {text}
-    </pre>
+    <div className="document-preview">
+      <div className="text-tools">
+        <input
+          type="search"
+          value={query}
+          aria-label={t.findText}
+          placeholder={t.findText}
+          onChange={(e) => {
+            setQuery(e.target.value);
+            setIndex(0);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && !e.nativeEvent.isComposing) advance(e.shiftKey ? -1 : 1);
+          }}
+        />
+        {query && (
+          <>
+            <span role="status">
+              {positions.length ? index + 1 : 0}/{positions.length}
+            </span>
+            <button
+              className="icon"
+              title={t.previousMatch}
+              disabled={positions.length < 2}
+              onClick={() => advance(-1)}
+            >
+              <ChevronUp />
+            </button>
+            <button
+              className="icon"
+              title={t.nextMatch}
+              disabled={positions.length < 2}
+              onClick={() => advance(1)}
+            >
+              <ChevronDown />
+            </button>
+          </>
+        )}
+        <button
+          className="icon"
+          title={t.wrapText}
+          aria-pressed={wrap}
+          onClick={() => setWrap(!wrap)}
+        >
+          <WrapText />
+        </button>
+        <CopyButton text={text} />
+      </div>
+      <pre
+        className={wrap ? "file-text wrapped" : "file-text"}
+        tabIndex={0}
+        aria-label={asset.name}
+      >
+        {position === undefined ? (
+          text
+        ) : (
+          <>
+            {text.slice(0, position)}
+            <mark ref={match}>{text.slice(position, position + query.length)}</mark>
+            {text.slice(position + query.length)}
+          </>
+        )}
+      </pre>
+    </div>
   );
 }
 
@@ -102,13 +193,16 @@ function Preview({ asset, link }: { asset: AssetEntry; link?: CameraLink }) {
       ) : asset.kind === "text" ? (
         <TextPreview key={asset.contentHash ?? asset.id} asset={asset} />
       ) : (
-        <ArtViewport key={asset.id} asset={asset} />
+        <ArtViewport key={asset.contentHash ?? asset.id} asset={asset} />
       )}
     </div>
   );
 }
 
-function ShareLink({ hash }: { hash: string }) {
+function CopyButton({
+  hash,
+  text,
+}: { hash: string; text?: never } | { text: string; hash?: never }) {
   const t = useMessages();
   const [result, setResult] = useState<"copied" | "copyFailed" | null>(null);
   useEffect(() => {
@@ -118,23 +212,36 @@ function ShareLink({ hash }: { hash: string }) {
   }, [result]);
   async function copy() {
     const url = new URL(window.location.href);
-    url.hash = hash;
+    if (hash) url.hash = hash;
     try {
-      await navigator.clipboard.writeText(url.href);
+      await navigator.clipboard.writeText(text ?? url.href);
       setResult("copied");
     } catch {
       setResult("copyFailed");
     }
   }
   return (
-    <button className="icon share" title={t.share} onClick={() => void copy()}>
-      {result === "copied" ? <Check /> : <Link2 />}
+    <button
+      className="icon share"
+      title={text === undefined ? t.share : t.copyText}
+      onClick={() => void copy()}
+    >
+      {result === "copied" ? <Check /> : text === undefined ? <Link2 /> : <Copy />}
       {result && <span role="status">{t[result]}</span>}
     </button>
   );
 }
 
 type Panel = "library" | "details";
+const preferencesKey = "kaji.viewer.library";
+function loadPreferences() {
+  try {
+    return readPreferences(localStorage.getItem(preferencesKey));
+  } catch {
+    return readPreferences(null);
+  }
+}
+
 const breakpoints = { library: 800, details: 1120 };
 
 export function App() {
@@ -144,13 +251,23 @@ export function App() {
   const [catalog, setCatalog] = useState<CatalogSnapshot | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [compact, setCompact] = useState(false);
+  const [preferences, setPreferences] = useState(loadPreferences);
+  const { favorites, compact, order } = preferences;
+  const [favoritesOnly, setFavoritesOnly] = useState(false);
+  const lastMap = useRef<{ asset?: string; route: MapRoute } | null>(null);
+  const request = useRef<AbortController | null>(null);
+  useEffect(() => {
+    try {
+      localStorage.setItem(preferencesKey, JSON.stringify(preferences));
+    } catch {
+      // Keep preferences in memory when storage is disabled or full.
+    }
+  }, [preferences]);
   const [runtime, setRuntime] = useState(
     () => readView(window.location.hash).asset?.startsWith("runtime/") ?? false,
   );
   const [category, setCategory] = useState<CategoryFilter>("all");
   const [query, setQuery] = useState("");
-  const [order, setOrder] = useState<SortOrder>("catalog");
   const [selectedId, setSelectedId] = useState(() => readView(window.location.hash).asset);
   const [referenceId, setReferenceId] = useState(() => readView(window.location.hash).compare);
   const [missing, setMissing] = useState(false);
@@ -160,30 +277,35 @@ export function App() {
   const dialog = useRef<HTMLDialogElement>(null);
   const search = useRef<HTMLInputElement>(null);
 
-  const loadCatalog = useCallback(async (signal?: AbortSignal) => {
+  const loadCatalog = useCallback(async () => {
+    request.current?.abort();
+    const controller = new AbortController();
+    request.current = controller;
+    const { signal } = controller;
     setLoading(true);
     setError(null);
     try {
       const next = await fetchCatalog(signal);
-      if (!signal?.aborted) setCatalog(next);
+      if (!signal.aborted) setCatalog(next);
     } catch (err) {
-      if (!signal?.aborted) setError(err instanceof Error ? err.message : "");
+      if (!signal.aborted) setError(err instanceof Error ? err.message : "");
     } finally {
-      if (!signal?.aborted) setLoading(false);
+      if (!signal.aborted) setLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    const controller = new AbortController();
-    void loadCatalog(controller.signal);
+    void loadCatalog();
     const resize = () => setWidth(window.innerWidth);
     const openLink = () => {
       const nextMap = readMap(window.location.hash);
       setMap(nextMap);
+      dialog.current?.close();
       setDrawer(null);
       if (nextMap) return;
       const view = readView(window.location.hash);
       setCategory("all");
+      setFavoritesOnly(false);
       setQuery("");
       setRuntime(view.asset?.startsWith("runtime/") ?? false);
       setSelectedId(view.asset);
@@ -193,7 +315,7 @@ export function App() {
     window.addEventListener("hashchange", openLink);
     window.addEventListener("resize", resize);
     return () => {
-      controller.abort();
+      request.current?.abort();
       window.removeEventListener("resize", resize);
       window.removeEventListener("hashchange", openLink);
     };
@@ -204,8 +326,12 @@ export function App() {
     [catalog, runtime],
   );
   const filtered = useMemo(
-    () => sortAssets(filterAssets(scope, category, query), order),
-    [scope, category, query, order],
+    () =>
+      sortAssets(
+        filterAssets(scope, category, query, favoritesOnly ? favorites : undefined),
+        order,
+      ),
+    [scope, category, query, order, favoritesOnly, favorites],
   );
   const index = selectionIndex(filtered, selectedId);
   const selected = filtered[index];
@@ -235,6 +361,7 @@ export function App() {
     if (activeId && activeId !== selectedId) setSelectedId(activeId);
     if (activeId && referenceId && other?.id !== referenceId) setReferenceId(other?.id ?? null);
   }, [map, activeId, catalog, hash, selectedId, referenceId, reference, other]);
+  const targetMap = selected && mapForAsset(selected.relativePath);
   const filename = selected?.relativePath.split("/").pop();
   const step = useCallback(
     (delta: number) => {
@@ -289,6 +416,7 @@ export function App() {
   }, [map, step, drawer, width]);
 
   const resetFilters = () => {
+    setFavoritesOnly(false);
     setCategory("all");
     setQuery("");
   };
@@ -299,7 +427,8 @@ export function App() {
       runtime={runtime}
       onRuntimeChange={(value) => {
         setRuntime(value);
-        resetFilters();
+        setCategory("all");
+        setQuery("");
       }}
       assets={filtered}
       selectedId={selected?.id}
@@ -308,9 +437,21 @@ export function App() {
       loading={loading}
       search={search}
       order={order}
-      setOrder={setOrder}
+      setOrder={(order) => setPreferences((prev) => ({ ...prev, order }))}
       compact={compact}
-      setCompact={setCompact}
+      setCompact={(compact) => setPreferences((prev) => ({ ...prev, compact }))}
+      favorites={favorites}
+      favoritesOnly={favoritesOnly}
+      onFavoritesOnly={setFavoritesOnly}
+      onFavorite={(id) =>
+        setPreferences((prev) => ({
+          ...prev,
+          favorites: prev.favorites.includes(id)
+            ? prev.favorites.filter((key) => key !== id)
+            : [...prev.favorites, id],
+        }))
+      }
+      onStep={step}
       onSelect={(entry) => {
         setSelectedId(entry.id);
         dialog.current?.close();
@@ -360,8 +501,15 @@ export function App() {
           </div>
           <button
             className="map-switch"
+            title={map ? t.map.assets : targetMap ? t.openMap : t.map.maps}
             onClick={() => {
-              const next = map ? null : readMap("#map=office");
+              if (map) lastMap.current = { asset: activeId, route: map };
+              const saved = lastMap.current;
+              const next = map
+                ? null
+                : saved && saved.asset === activeId
+                  ? saved.route
+                  : (targetMap ?? saved?.route ?? readMap("#map=office"));
               window.history.pushState(
                 null,
                 "",
@@ -371,7 +519,7 @@ export function App() {
             }}
           >
             {map ? <Boxes /> : <MapIcon />}
-            {map ? t.map.assets : t.map.maps}
+            <span>{map ? t.map.assets : targetMap ? t.openMap : t.map.maps}</span>
           </button>
           <label className="language" title={t.language}>
             <Languages />
@@ -389,7 +537,7 @@ export function App() {
             </select>
           </label>
           {map ? (
-            <ShareLink key={hash} hash={hash} />
+            <CopyButton key={hash} hash={hash} />
           ) : (
             <>
               {selected && (
@@ -423,6 +571,15 @@ export function App() {
           <div className="workarea">
             {visible("library") && library}
             <main>
+              {error !== null && catalog && (
+                <div className="missing" role="alert">
+                  {t.loadFailed}
+                  <button onClick={() => void loadCatalog()}>{t.retry}</button>
+                  <button className="icon" title={t.keepViewing} onClick={() => setError(null)}>
+                    <X />
+                  </button>
+                </div>
+              )}
               {missing && (
                 <div className="missing" role="alert">
                   {t.linkUnavailable}
@@ -432,7 +589,7 @@ export function App() {
                 </div>
               )}
               <div className={other ? "stage comparing" : "stage"}>
-                {error !== null ? (
+                {error !== null && !catalog ? (
                   <div className="empty" role="alert">
                     {t.loadFailed}
                     {error && <small>{error}</small>}
@@ -446,7 +603,7 @@ export function App() {
                       <>
                         <SearchX size={28} />
                         {catalog?.assets.length ? t.noMatch : t.empty}
-                        {category !== "all" || query ? (
+                        {favoritesOnly || category !== "all" || query ? (
                           <button onClick={resetFilters}>{t.clear}</button>
                         ) : (
                           <button onClick={() => void loadCatalog()}>{t.rescan}</button>
@@ -537,7 +694,7 @@ export function App() {
                     <Columns2 />
                     {t.compare}
                   </button>
-                  <ShareLink key={hash} hash={hash} />
+                  <CopyButton key={hash} hash={hash} />
                   <span className="gestures">
                     <Mouse />
                     {selected.kind === "text"
@@ -551,7 +708,7 @@ export function App() {
                       ? t.scrollText
                       : selected.kind === "glb"
                         ? t.touchOrbit
-                        : t.touchPan}
+                        : t.touchZoom}
                   </span>
                   <button
                     className="icon"

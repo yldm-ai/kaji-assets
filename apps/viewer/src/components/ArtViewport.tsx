@@ -4,47 +4,85 @@ import { Grid2x2, Minus, Plus, Scan } from "lucide-react";
 import { useRef, useState } from "react";
 import { assetUrl } from "../api.ts";
 
+type Point = { x: number; y: number };
+const initialView = { x: 0, y: 0, zoom: 1 };
+
+function gesture(points: Map<number, Point>) {
+  const [a, b] = points.values();
+  if (!b) return { ...a, distance: 0 };
+  return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, distance: Math.hypot(a.x - b.x, a.y - b.y) };
+}
+
 export function ArtViewport({ asset }: { asset: AssetEntry }) {
   const t = useMessages();
-  const [zoom, setZoom] = useState(1);
+  const [view, setView] = useState(initialView);
+  const { zoom } = view;
+  const [attempt, retry] = useState(0);
+  const image = useRef<HTMLImageElement>(null);
   const [checker, setChecker] = useState(true);
   const [dimensions, setDimensions] = useState("");
   const [failed, setFailed] = useState(false);
-  const [offset, setOffset] = useState({ x: 0, y: 0 });
-  const drag = useRef<{ x: number; y: number; id: number } | null>(null);
-  const scale = (delta: number) => {
-    const next = Math.min(6, Math.max(0.25, zoom + delta));
-    setZoom(next);
-    if (next <= 1) setOffset({ x: 0, y: 0 });
-  };
+  const pointers = useRef(new Map<number, Point>());
+  const src = assetUrl(asset);
+
+  function transform(factor: number, from?: Point, to = from) {
+    const img = image.current;
+    const canvas = img?.offsetParent;
+    if (!img || !canvas) return;
+    const rect = canvas.getBoundingClientRect();
+    const cx = rect.left + img.offsetLeft + img.offsetWidth / 2;
+    const cy = rect.top + img.offsetTop + img.offsetHeight / 2;
+    // Both touch points can move before React commits a frame. Apply each delta to the pending view.
+    setView((prev) => {
+      const zoom = Math.min(6, Math.max(0.25, prev.zoom * factor));
+      const ratio = zoom / prev.zoom;
+      if (!from || !to) return { ...prev, zoom };
+      return {
+        zoom,
+        x: to.x - cx - (from.x - cx - prev.x) * ratio,
+        y: to.y - cy - (from.y - cy - prev.y) * ratio,
+      };
+    });
+  }
 
   if (failed)
     return (
-      <p role="alert">
+      <div className="preview-error" role="alert">
         {t.imageFailed} · {asset.name}
-      </p>
+        <button
+          onClick={() => {
+            setFailed(false);
+            retry((n) => n + 1);
+          }}
+        >
+          {t.retry}
+        </button>
+      </div>
     );
   return (
     <div className="art-view">
       <div
         className="art-canvas"
-        onWheel={(e) => scale(e.deltaY > 0 ? -0.25 : 0.25)}
+        onWheel={(e) => transform(Math.exp(-e.deltaY * 0.002), { x: e.clientX, y: e.clientY })}
+        onDoubleClick={() => setView(initialView)}
         onPointerDown={(e) => {
-          if (!e.isPrimary) return;
+          if (e.button !== 0 || pointers.current.size >= 2) return;
           e.currentTarget.setPointerCapture(e.pointerId);
-          drag.current = { x: e.clientX - offset.x, y: e.clientY - offset.y, id: e.pointerId };
+          pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
         }}
         onPointerMove={(e) => {
-          const start = drag.current;
-          if (!start || start.id !== e.pointerId) return;
-          setOffset({ x: e.clientX - start.x, y: e.clientY - start.y });
+          const points = pointers.current;
+          if (!points.has(e.pointerId)) return;
+          const start = gesture(points);
+          points.set(e.pointerId, { x: e.clientX, y: e.clientY });
+          const end = gesture(points);
+          transform(start.distance > 0 ? end.distance / start.distance : 1, start, end);
         }}
-        onLostPointerCapture={() => {
-          drag.current = null;
-        }}
+        onLostPointerCapture={(e) => pointers.current.delete(e.pointerId)}
       >
         <img
-          src={assetUrl(asset)}
+          ref={image}
+          src={attempt ? `${src}${src.includes("?") ? "&" : "?"}retry=${attempt}` : src}
           alt={asset.name}
           draggable={false}
           onError={() => setFailed(true)}
@@ -52,24 +90,31 @@ export function ArtViewport({ asset }: { asset: AssetEntry }) {
             setDimensions(`${e.currentTarget.naturalWidth} × ${e.currentTarget.naturalHeight} px`)
           }
           className={checker ? "checker" : ""}
-          style={{ transform: `translate(${offset.x}px,${offset.y}px) scale(${zoom})` }}
+          style={{ transform: `translate(${view.x}px,${view.y}px) scale(${zoom})` }}
         />
       </div>
       <span className="dimensions">{dimensions}</span>
       <div className="tools">
-        <button title={t.zoomOut} disabled={zoom <= 0.25} onClick={() => scale(-0.25)}>
+        <button
+          title={t.zoomOut}
+          disabled={zoom <= 0.25}
+          onClick={() => transform((zoom - 0.25) / zoom)}
+        >
           <Minus />
         </button>
         <span>{Math.round(zoom * 100)}%</span>
-        <button title={t.zoomIn} disabled={zoom >= 6} onClick={() => scale(0.25)}>
+        <button
+          title={t.zoomIn}
+          disabled={zoom >= 6}
+          onClick={() => transform((zoom + 0.25) / zoom)}
+        >
           <Plus />
         </button>
         <i />
         <button
           title={t.fit}
           onClick={() => {
-            setZoom(1);
-            setOffset({ x: 0, y: 0 });
+            setView(initialView);
           }}
         >
           <Scan />

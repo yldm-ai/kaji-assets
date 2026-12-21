@@ -1,10 +1,53 @@
 import { readdirSync } from "node:fs";
 import { describe, it, expect } from "vite-plus/test";
 import { messages } from "../i18n.ts";
-import { companies, assemble, framing, levels, locations, mapHash, readMap } from "./mapScene.ts";
+import {
+  companies,
+  mapForAsset,
+  layoutLevel,
+  assemble,
+  framing,
+  levels,
+  locations,
+  mapHash,
+  readMap,
+} from "./mapScene.ts";
 import scene from "./scene.json";
 
 describe("map navigation", () => {
+  it("shares camera modes and layer switches without changing old links", () => {
+    const route = readMap(
+      "#map=creative&room=lobby&company=agency&view=plan&hide=actors,pet&effects=1",
+    )!;
+    expect(route).toMatchObject({ view: "plan", actors: false, pet: false, effects: true });
+    expect(readMap(mapHash(route))).toEqual(route);
+    expect(mapHash(readMap("#map=office&view=unknown&hide=bad&effects=0")!)).toBe("#map=office");
+    expect(mapHash({ level: "skyport", room: "product", view: "walk", furniture: false })).toBe(
+      "#map=skyport&room=product&view=walk&hide=furniture",
+    );
+  });
+  it("opens the correct floor, office room or Skyport district from the catalog", () => {
+    for (const level of levels) {
+      if (level === "skyport") continue;
+      const path = "runtime/studio/models/" + level + ".layout.json";
+      expect(layoutLevel(path)).toBe(level);
+      expect(mapForAsset(path)).toEqual({ level, room: "", view: "plan" });
+      for (const room of scene.floors[level].rooms) {
+        expect(room.half.every((n) => n > 0)).toBe(true);
+      }
+    }
+    expect(mapForAsset("runtime/studio/models/office_design.glb")).toEqual({
+      level: "office",
+      room: "design",
+    });
+    expect(mapForAsset("runtime/studio/models/design.glb")).toEqual({
+      level: "skyport",
+      room: "design",
+    });
+    expect(mapForAsset("runtime/studio/office.scene.yaml")).toEqual({ level: "office", room: "" });
+    expect(mapForAsset("studio/props/design.glb")).toBeUndefined();
+    expect(mapForAsset("runtime/studio/models/nope.layout.json")).toBeUndefined();
+  });
   it("only accepts locations in the selected level", () => {
     expect(readMap("#asset=office")).toBeNull();
     expect(readMap("#map=__proto__&room=archive")).toEqual({ level: "office", room: "" });

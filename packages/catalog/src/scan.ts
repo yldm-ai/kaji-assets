@@ -14,6 +14,14 @@ interface SourceManifest {
 }
 
 const IMAGE_EXTENSIONS = new Set([".png", ".jpg", ".jpeg", ".webp", ".svg"]);
+const SOURCE_DOCUMENTS = new Set([
+  "studio/sources.json",
+  "studio/office.scene.yaml",
+  "studio/models/props/board.cad.yaml",
+  "studio/models/props/desk.cad.yaml",
+  "studio/models/props/monitor.cad.yaml",
+  "studio/models/props/shelf.cad.yaml",
+]);
 const ALLOWED_PREFIXES = ["studio/", "motion/", "build/"];
 
 function isRuntimeFile(file: string) {
@@ -164,7 +172,8 @@ export async function scanCatalog(repoRoot: string): Promise<CatalogSnapshot> {
     const files = (await listFiles(absDir)).filter((name) =>
       runtime
         ? !name.endsWith(".glb") && isRuntimeFile(dirRel + "/" + name)
-        : IMAGE_EXTENSIONS.has(path.extname(name).toLowerCase()),
+        : SOURCE_DOCUMENTS.has(dirRel + "/" + name) ||
+          (dirRel !== "studio" && IMAGE_EXTENSIONS.has(path.extname(name).toLowerCase())),
     );
     const entries = await Promise.all(
       files.map(async (file): Promise<AssetEntry> => {
@@ -172,18 +181,20 @@ export async function scanCatalog(repoRoot: string): Promise<CatalogSnapshot> {
         const rel = toPosix(path.join(dirRel, file));
         const [info, contentHash] = await Promise.all([stat(abs), hashFile(abs)]);
         const manifestEntry = manifestByFile.get(rel);
+        const document = SOURCE_DOCUMENTS.has(rel);
         return {
           id: rel,
           name: path.basename(file, path.extname(file)),
-          category: runtime ? "runtime" : "art",
+          category: runtime ? "runtime" : document ? "documents" : "art",
           kind: IMAGE_EXTENSIONS.has(path.extname(file).toLowerCase()) ? "image" : "text",
           relativePath: rel,
           bytes: info.size,
           modifiedAt: info.mtime.toISOString(),
           contentHash,
-          manifest: runtime
-            ? undefined
-            : (manifestEntry ?? { key: path.parse(file).name, registered: false }),
+          manifest:
+            runtime || document
+              ? undefined
+              : (manifestEntry ?? { key: path.parse(file).name, registered: false }),
         };
       }),
     );
@@ -203,6 +214,7 @@ export async function scanCatalog(repoRoot: string): Promise<CatalogSnapshot> {
     addMediaDirectory("runtime/studio/models/props", true),
     addMediaDirectory("runtime/motion/art", true),
     addMediaDirectory("motion/art"),
+    addMediaDirectory("studio"),
     addMediaDirectory("studio/models"),
     addMediaDirectory("studio/models/props"),
   ]);
@@ -212,7 +224,8 @@ export async function scanCatalog(repoRoot: string): Promise<CatalogSnapshot> {
     props: 1,
     build: 2,
     art: 3,
-    runtime: 4,
+    documents: 4,
+    runtime: 5,
   };
   assets.sort(
     (a, b) =>
@@ -222,7 +235,14 @@ export async function scanCatalog(repoRoot: string): Promise<CatalogSnapshot> {
       a.relativePath.localeCompare(b.relativePath),
   );
 
-  const counts: Record<AssetCategory, number> = { cast: 0, props: 0, build: 0, art: 0, runtime: 0 };
+  const counts: Record<AssetCategory, number> = {
+    cast: 0,
+    props: 0,
+    build: 0,
+    art: 0,
+    documents: 0,
+    runtime: 0,
+  };
   let totalBytes = 0;
   for (const item of assets) {
     counts[item.category] += 1;

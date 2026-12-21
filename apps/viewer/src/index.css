@@ -328,18 +328,24 @@ h2 {
   background: var(--edge);
   color: white;
 }
-.search {
+.search-row {
+  flex: none;
+  display: flex;
   margin: 0 var(--pad);
+  gap: 8px;
+}
+.search-row .search {
+  flex: 1;
+  min-width: 0;
   border: 1px solid var(--edge);
   background: var(--color-surface-2);
   padding: 0 9px 0 11px;
   height: 38px;
-  flex: none;
   gap: 9px;
   border-radius: 8px;
   color: var(--dim);
 }
-.search:focus-within {
+.search-row .search:focus-within {
   border-color: var(--accent);
 }
 .search input {
@@ -819,7 +825,8 @@ dialog.details {
 dialog::backdrop {
   background: #0101029c;
 }
-dialog aside {
+dialog .library-panel,
+dialog .details-panel {
   width: 100%;
 }
 dialog .panel-heading {
@@ -1082,7 +1089,8 @@ dialog .panel-heading {
   background: var(--line);
 }
 .appbar .share span,
-.navigation .share span {
+.navigation .share span,
+.document-preview .share span {
   position: absolute;
   bottom: calc(100% + 6px);
   white-space: nowrap;
@@ -1252,4 +1260,190 @@ dialog .panel-heading {
   tab-size: 2;
   white-space: pre;
   overscroll-behavior: contain;
+}
+
+.filter-star {
+  border: 1px solid var(--edge);
+  height: auto;
+  min-width: 38px;
+}
+.filter-star[aria-pressed="true"],
+.favorite[aria-pressed="true"] {
+  color: #ffcd76;
+}
+.filter-star[aria-pressed="true"] svg,
+.favorite[aria-pressed="true"] svg {
+  fill: currentColor;
+}
+.filter-star[aria-pressed="true"] {
+  background: #332b1e;
+  border-color: #776035;
+}
+.results li {
+  position: relative;
+  min-width: 0;
+}
+.favorite {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  color: var(--dim);
+  border-radius: 7px;
+}
+.tiles .favorite {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  background: rgb(19 20 23 / 85%);
+}
+.favorite:hover {
+  color: #ffcd76;
+  background: var(--edge);
+}
+@media (hover: hover) and (pointer: fine) {
+  .tiles li:not(:hover):not(:focus-within) .favorite[aria-pressed="false"] {
+    opacity: 0;
+  }
+}
+.rows li {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.rows .asset {
+  min-width: 0;
+  flex: 1;
+}
+.rows .favorite {
+  flex: none;
+}
+.floor-thumbnail {
+  width: 92%;
+  height: 100%;
+  max-height: 100%;
+}
+.document-preview {
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+}
+.document-preview .share {
+  position: relative;
+}
+.text-tools {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  background: var(--raised);
+  border-bottom: 1px solid var(--line);
+  padding: 6px 10px;
+}
+.text-tools input {
+  flex: 1;
+  min-width: 0;
+  height: 32px;
+  border-radius: 6px;
+  background: var(--panel);
+  border: 1px solid var(--edge);
+  padding: 0 9px;
+}
+.text-tools span {
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.text-tools button[aria-pressed="true"] {
+  color: var(--accent);
+  background: var(--line);
+}
+.file-text.wrapped {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.file-text mark {
+  background: #ffcd76;
+  color: #271a05;
+  border-radius: 2px;
+}
+@container (width < 405px) {
+  .text-tools {
+    padding: 4px;
+    gap: 0;
+  }
+  .text-tools input {
+    font-size: 16px;
+  }
+  .text-tools .icon {
+    min-width: 34px;
+  }
+  .file-text {
+    padding: 12px;
+  }
+}
+.document-preview .share span {
+  z-index: 1;
+  top: calc(100% + 4px);
+  bottom: auto;
+  right: 0;
+}
+@media (max-width: 480px) {
+  .map-switch span {
+    display: none;
+  }
+  .appbar .map-switch {
+    min-width: 40px;
+    justify-content: center;
+  }
+  dialog .panel-heading {
+    gap: 5px;
+  }
+  dialog .panel-heading h2 {
+    white-space: nowrap;
+  }
+}
+@media (max-width: 355px) {
+  dialog .panel-heading {
+    padding-left: 9px;
+    padding-right: 51px;
+  }
+  dialog .dismiss {
+    right: 3px;
+  }
+}
+@media (pointer: coarse) {
+  .favorite {
+    height: 38px;
+    width: 38px;
+  }
+}
+
+.preview-error {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  padding: 14px;
+  color: var(--muted);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.preview-error button,
+.missing button:not(.icon) {
+  padding: 7px 14px;
+  background: var(--edge);
+  border-radius: 7px;
+  color: white;
+}
+.preview-error button:hover,
+.missing button:not(.icon):hover {
+  background: var(--color-primary);
+}
+.preview-error small {
+  max-height: 5em;
+  overflow: auto;
+  user-select: text;
 }

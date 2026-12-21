@@ -86,6 +86,7 @@ async function fetchGlbBuffer(
   url: string,
   expectedBytes: number,
   signal: AbortSignal,
+  reload: boolean,
   onProgress: (loaded: number, total: number) => void,
 ): Promise<ArrayBuffer> {
   const cached = getCachedBuffer(url);
@@ -93,7 +94,7 @@ async function fetchGlbBuffer(
     return cached;
   }
 
-  const response = await fetch(url, { signal });
+  const response = await fetch(url, { signal, cache: reload ? "reload" : "default" });
   if (!response.ok) {
     throw new Error(`HTTP ${response.status}`);
   }
@@ -102,9 +103,7 @@ async function fetchGlbBuffer(
   const total = headerLen > 0 ? headerLen : expectedBytes;
 
   if (!response.body) {
-    const buf = await response.arrayBuffer();
-    setCachedBuffer(url, buf);
-    return buf;
+    return response.arrayBuffer();
   }
 
   const reader = response.body.getReader();
@@ -127,9 +126,7 @@ async function fetchGlbBuffer(
     merged.set(chunk, offset);
     offset += chunk.byteLength;
   }
-  const buffer = merged.buffer;
-  setCachedBuffer(url, buffer);
-  return buffer;
+  return merged.buffer;
 }
 
 function disposeObject(root: THREE.Object3D): void {
@@ -230,6 +227,9 @@ export function GlbViewport({ asset, link }: GlbViewportProps) {
   const t = useMessages();
   const hostRef = useRef<HTMLDivElement>(null);
   const handleRef = useRef<SceneHandle | null>(null);
+  const [attempt, retry] = useState(0);
+  const reloadNext = useRef(false);
+  const [contextVersion, recreateContext] = useState(0);
   const [view, setView] = useState<CameraPreset | "custom">("iso");
   const [wireframe, setWireframeState] = useState(false);
   const [showGrid, setShowGrid] = useState(true);
@@ -293,7 +293,7 @@ export function GlbViewport({ asset, link }: GlbViewportProps) {
     renderer.toneMappingExposure = 0.94;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
     container.replaceChildren(renderer.domElement);
 
     const maxAnisotropy = renderer.capabilities.getMaxAnisotropy();
@@ -570,11 +570,11 @@ export function GlbViewport({ asset, link }: GlbViewportProps) {
       renderer.dispose();
       container.replaceChildren();
     };
-  }, []);
+  }, [contextVersion]);
 
   useEffect(() => {
     if (link) return handleRef.current?.connect(link);
-  }, [link]);
+  }, [link, contextVersion]);
 
   // Load & parse only the selected model, aborting any previous download immediately.
   useEffect(() => {
@@ -593,10 +593,13 @@ export function GlbViewport({ asset, link }: GlbViewportProps) {
 
     const run = async () => {
       try {
+        const reload = reloadNext.current;
+        reloadNext.current = false;
         const buffer = await fetchGlbBuffer(
           modelUrl,
           expectedBytes,
           controller.signal,
+          reload,
           (loaded, total) => {
             if (cancelled) return;
             setStatus({ phase: "downloading", loaded, total });
@@ -611,10 +614,15 @@ export function GlbViewport({ asset, link }: GlbViewportProps) {
           return;
         }
         handleRef.current?.setModel(gltf.scene, asset.id);
+        if (!cached) setCachedBuffer(modelUrl, buffer);
         setStatus(null);
       } catch (err) {
         if (cancelled || controller.signal.aborted) return;
         setStatus(null);
+        if (bufferCache.has(modelUrl)) {
+          bufferCacheBytes -= bufferCache.get(modelUrl)!.byteLength;
+          bufferCache.delete(modelUrl);
+        }
         setError({ kind: "model", detail: err instanceof Error ? err.message : "" });
       }
     };
@@ -625,7 +633,7 @@ export function GlbViewport({ asset, link }: GlbViewportProps) {
       cancelled = true;
       controller.abort();
     };
-  }, [modelUrl, expectedBytes, asset.id]);
+  }, [modelUrl, expectedBytes, asset.id, attempt, contextVersion]);
 
   useEffect(() => {
     handleRef.current?.setWireframe(wireframe);
@@ -789,11 +797,20 @@ export function GlbViewport({ asset, link }: GlbViewportProps) {
           role="alert"
           className="pointer-events-none absolute inset-0 flex items-center justify-center p-6"
         >
-          <div className="max-w-md rounded-lg border border-hairline-strong bg-surface-1 p-4 text-[12.5px] text-ink-muted">
+          <div className="preview-error pointer-events-auto max-w-md rounded-lg border border-hairline-strong bg-surface-1">
             <div className="mb-1 font-medium text-ink">{t.modelFailed}</div>
-            <div className="font-mono text-[11.5px] text-ink-subtle">
-              {error.kind === "webgl" ? t.webgl : error.detail}
-            </div>
+            <small>{error.kind === "webgl" ? t.webgl : error.detail}</small>
+            <button
+              onClick={() => {
+                if (error.kind === "webgl") recreateContext((n) => n + 1);
+                else {
+                  reloadNext.current = true;
+                  retry((n) => n + 1);
+                }
+              }}
+            >
+              {t.retry}
+            </button>
           </div>
         </div>
       )}

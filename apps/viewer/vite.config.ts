@@ -14,7 +14,7 @@ const appDir = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(appDir, "../..");
 const isStaticExport = process.env.KAJI_STATIC_EXPORT === "1";
 // Keep the preload and the viewer on the same catalog schema after upgrades.
-const catalogPath = "catalog.json?v=2";
+const catalogPath = "catalog.json?v=3";
 const pagesOutDir = path.resolve(appDir, "dist-pages");
 
 const MIME_TYPES: Record<string, string> = {

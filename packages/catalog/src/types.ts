@@ -1,4 +1,4 @@
-export type AssetCategory = "cast" | "props" | "build" | "art" | "runtime";
+export type AssetCategory = "cast" | "props" | "build" | "art" | "documents" | "runtime";
 
 export type AssetKind = "glb" | "image" | "text";
 
