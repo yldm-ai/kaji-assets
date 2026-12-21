@@ -22,6 +22,10 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Test the embedded runtime assets
+        working-directory: runtime
+        run: go test ./...
+
       - name: Setup pnpm
         uses: pnpm/action-setup@v4
 

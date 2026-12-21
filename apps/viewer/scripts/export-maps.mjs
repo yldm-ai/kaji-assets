@@ -1,4 +1,5 @@
-// From apps/viewer run node scripts/export-maps.mjs after pnpm assets:rebuild, or pass a Kaji checkout to preview a specific runtime revision. Requires yq v4.
+// Run from apps/viewer with node scripts/export-maps.mjs [runtime directory]. Requires yq v4.
+import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -16,13 +17,7 @@ import {
 import { MeshoptEncoder, MeshoptSimplifier } from "meshoptimizer";
 import sharp from "sharp";
 
-const repo = process.argv[2];
-const source = repo
-  ? path.resolve(repo, "apps/kaji/internal/ui/studio")
-  : path.resolve("../../build/studio");
-const revision = execFileSync("git", ["-C", source, "rev-parse", "HEAD"], {
-  encoding: "utf8",
-}).trim();
+const source = path.resolve(process.argv[2] ?? "../../runtime", "studio");
 const scene = JSON.parse(
   execFileSync("yq", ["-o=json", path.join(source, "office.scene.yaml")], { encoding: "utf8" }),
 );
@@ -74,6 +69,7 @@ await Promise.all([MeshoptEncoder.ready, MeshoptSimplifier.ready]);
 const io = new NodeIO()
   .registerExtensions(ALL_EXTENSIONS)
   .registerDependencies({ "meshopt.encoder": MeshoptEncoder });
+const digest = createHash("sha256");
 for (const name of used) {
   const doc = await io.read(path.join(models, name + ".glb"));
   const actor = cast.includes(name);
@@ -91,9 +87,11 @@ for (const name of used) {
     meshopt({ encoder: MeshoptEncoder, level: "medium" }),
   );
   const bytes = await io.writeBinary(doc);
+  digest.update(bytes);
   await writeFile(path.join(out, name + ".glb"), bytes);
   console.log(name, bytes.length);
 }
+const revision = digest.digest("hex");
 await writeFile(
   "src/maps/scene.json",
   JSON.stringify({ revision, scenery, districts, office, floors, cast }, null, 2) + "\n",
