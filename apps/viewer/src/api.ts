@@ -26,6 +26,21 @@ export function assetUrl(entry: AssetEntry): string {
   return isStaticCatalog ? withBase(`files/${encoded}`) : `/assets/${encoded}`;
 }
 
+export function hasPreviewVariant(entry: AssetEntry): boolean {
+  return isStaticCatalog && entry.kind === "glb" && typeof entry.previewBytes === "number";
+}
+
+export function previewAssetUrl(entry: AssetEntry): string {
+  if (!hasPreviewVariant(entry)) {
+    return assetUrl(entry);
+  }
+  const encoded = entry.relativePath
+    .split("/")
+    .map((segment) => encodeURIComponent(segment))
+    .join("/");
+  return withBase(`preview/${encoded}`);
+}
+
 export function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;

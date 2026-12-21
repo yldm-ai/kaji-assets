@@ -1,10 +1,13 @@
 import type { AssetEntry, CatalogSnapshot } from "@kaji-assets/catalog/types";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { fetchCatalog } from "./api.ts";
 import { ArtViewport } from "./components/ArtViewport.tsx";
-import { GlbViewport } from "./components/GlbViewport.tsx";
 import { Inspector } from "./components/Inspector.tsx";
 import { type CategoryFilter, Sidebar } from "./components/Sidebar.tsx";
+
+const GlbViewport = lazy(() =>
+  import("./components/GlbViewport.tsx").then((mod) => ({ default: mod.GlbViewport })),
+);
 
 export function App() {
   const [catalog, setCatalog] = useState<CatalogSnapshot | null>(null);
@@ -103,7 +106,13 @@ export function App() {
             {loading ? "Loading catalog..." : "No asset selected"}
           </div>
         ) : selected.kind === "glb" ? (
-          <GlbViewport asset={selected} />
+          <Suspense
+            fallback={
+              <div className="text-[12.5px] text-ink-tertiary">Initializing 3D viewport...</div>
+            }
+          >
+            <GlbViewport asset={selected} />
+          </Suspense>
         ) : (
           <ArtViewport asset={selected} />
         )}
