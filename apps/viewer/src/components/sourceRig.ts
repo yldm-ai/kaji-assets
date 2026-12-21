@@ -8,6 +8,7 @@ import {
   SkinnedMesh,
   Vector3,
 } from "three";
+import { kenLegs } from "./kenStride.ts";
 import rigs from "../../../../studio/preview-rigs.json";
 
 type Profile = (typeof rigs)[keyof typeof rigs];
@@ -51,12 +52,18 @@ function skinWeights(
       : role === "maker"
         ? 0.064 * step(0.4, 0.14, y)
         : 0;
-  const foot = step(split - 0.012, split + 0.012, x);
-  const knee = step(0.41, 0.24, y);
+  const lateral = role === "ken" ? x - step(0.3, 0.42, y) * Math.max(0, z - 0.04) * 0.92 : x;
+  const foot = step(split - 0.012, split + 0.012, lateral);
+  // The raised shin runs diagonally across the centreline all the way up to the hem.
+  const shin =
+    role === "ken"
+      ? (1 - foot) * step(0.535, 0.5, y) * (1 - step(0.468, 0.499, y) * step(0.135, 0.098, z))
+      : 0;
+  const knee = role === "ken" ? Math.max(shin, step(0.5, 0.344, y)) : step(0.41, 0.24, y);
   const legs = free * step(0.75, 0.52, y);
   let cloth = step(hem - 0.05, hem + 0.12, y);
   if (role === "luna" || role === "pilot") cloth = Math.max(cloth, step(0.1, 0.24, side));
-  const stride = MathUtils.lerp(foot, step(-0.38, 0.38, x), cloth);
+  const stride = MathUtils.lerp(foot, step(-0.38, 0.38, x), cloth * (1 - shin));
   const sleeve = step(0.08, 0.22, side) * step(0.5, 0.33, side) * step(0.64, 0.83, y);
   const arms =
     (free - legs) * Math.max(pointing, sleeve * (role === "maker" || role === "ken" ? 0.48 : 0.23));
@@ -66,6 +73,13 @@ function skinWeights(
   weights[j.coat] = free - legs - arms;
   weights[j.bootL] = legs * (1 - stride) * knee;
   weights[j.bootR] = legs * stride * knee;
+  if (role === "ken") {
+    const shoe = step(0.17, 0.117, kenLegs[foot < 0.5 ? 0 : 1].up.dot(p));
+    weights[j.shoeL] = weights[j.bootL] * shoe;
+    weights[j.shoeR] = weights[j.bootR] * shoe;
+    weights[j.bootL] *= 1 - shoe;
+    weights[j.bootR] *= 1 - shoe;
+  }
   weights[j.legL] = legs * (1 - stride) * (1 - knee);
   weights[j.legR] = legs * stride * (1 - knee);
   weights[j.armL] = arms * (1 - right) * (1 - cuff);
@@ -124,6 +138,21 @@ export function bindSource(root: Object3D, id: string, hash?: string) {
     if (parent) bones[joints[parent]].add(bones[i]);
     else root.add(bones[i]);
   }
+  if (profile.role === "ken") {
+    for (const { side, ankle } of kenLegs) {
+      const shoe = new Bone();
+      shoe.name = "shoe" + side;
+      const boot = bones[joints["boot" + side]];
+      shoe.position
+        .copy(ankle)
+        .multiplyScalar(reference)
+        .sub(boot.position)
+        .sub(boot.parent!.position);
+      boot.add(shoe);
+      joints[shoe.name] = bones.length;
+      bones.push(shoe);
+    }
+  }
   const indices = new Uint16Array(position.count * 4);
   const values = new Float32Array(position.count * 4);
   const weights = new Float32Array(bones.length);
@@ -160,5 +189,5 @@ export function bindSource(root: Object3D, id: string, hash?: string) {
   root.updateMatrixWorld(true);
   actor.bind(new Skeleton(bones));
   // Match vertical offsets to the shorter stride and sitting height of the sculpt.
-  return { model: profile.role, unit: unit * 0.74 };
+  return { model: profile.role, unit: unit * 0.74, reference };
 }

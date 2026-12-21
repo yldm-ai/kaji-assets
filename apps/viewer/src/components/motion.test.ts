@@ -154,16 +154,63 @@ it.each([
       // The toe crossing the centreline must still move rigidly with its own boot.
       const weights = skin.geometry.getAttribute("skinWeight");
       const joint = skin.geometry.getAttribute("skinIndex");
-      const boots = new Set<string>();
+      const soles = new Map<string, number[]>();
+      const shin: number[] = [];
+      const reference = 1.5 / 1.9;
+      const middle = profile.origin[0] * reference;
       skin.geometry.computeBoundingBox();
       const floor = skin.geometry.boundingBox!.clone().applyMatrix4(skin.matrixWorld).min.y;
       for (let i = 0; i < position.count; i++) {
         first.fromBufferAttribute(position, i).applyMatrix4(skin.matrixWorld);
-        if (first.y > floor + 0.05) continue;
-        if (weights.getX(i) < 0.999) throw new Error("Split shoe weights");
-        boots.add(skin.skeleton.bones[joint.getX(i)].name);
+        // Follow the oblique calf in the original sculpt, including the strip just below the skirt.
+        if (
+          first.y > reference * 0.31 &&
+          first.y < reference * 0.469 &&
+          first.x < middle + 0.04 * reference &&
+          first.z > (profile.origin[1] + 0.035) * reference
+        )
+          shin.push(i);
+        const name = skin.skeleton.bones[joint.getX(i)].name;
+        if (first.y <= floor + 0.05 && (weights.getX(i) < 0.999 || !name.startsWith("shoe")))
+          throw new Error("Split shoe weights");
+        if (!name.startsWith("shoe") || weights.getX(i) < 0.999) continue;
+        if (!soles.has(name)) soles.set(name, []);
+        soles.get(name)!.push(i);
       }
-      expect(boots).toEqual(new Set(["bootL", "bootR"]));
+      expect(shin.length).toBeGreaterThan(100);
+      expect([...soles.keys()].sort()).toEqual(["shoeL", "shoeR"]);
+      // Sample both stance phases on the actual mesh, not just the bone transforms.
+      for (const clip of ["walk", "run"]) {
+        const duration = player.clips.find((c) => c.id === clip)!.duration;
+        for (let frame = 0; frame < 40; frame++) {
+          player.change({ clip, playing: false, time: (duration * frame) / 40 });
+          scene.updateMatrixWorld(true);
+          let innerCalf = -Infinity;
+          for (const i of shin) {
+            skin.getVertexPosition(i, second).applyMatrix4(skin.matrixWorld);
+            innerCalf = Math.max(innerCalf, second.x);
+          }
+          expect(innerCalf).toBeLessThan(middle);
+          for (const [name, indices] of soles) {
+            const phase = (frame / 40 + (name === "shoeL" ? 0 : 0.5)) % 1;
+            let lowest = Infinity;
+            let minX = Infinity,
+              maxX = -Infinity;
+            for (const i of indices) {
+              skin.getVertexPosition(i, second).applyMatrix4(skin.matrixWorld);
+              lowest = Math.min(lowest, second.y);
+              minX = Math.min(minX, second.x);
+              maxX = Math.max(maxX, second.x);
+            }
+            // Shoes stay on opposite sides of the sculpt's centreline for the entire stride.
+            if (name === "shoeL") expect(maxX).toBeLessThan(middle);
+            else expect(minX).toBeGreaterThan(middle);
+            expect(lowest).toBeGreaterThan(-0.005);
+            if (phase < (clip === "walk" ? 0.55 : 0.36)) expect(lowest).toBeLessThan(0.014);
+            if (phase > 0.64 && phase < 0.8) expect(lowest).toBeGreaterThan(0.025);
+          }
+        }
+      }
     }
     pose(0.1);
     const frame: Vector3[] = [];
