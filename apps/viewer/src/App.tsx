@@ -591,7 +591,7 @@ export function App() {
       maps: levels.map((level) => ({
         level,
         rooms: locations(level).map((r) => r.id),
-        editable: level !== "skyport",
+        editable: true,
       })),
     }),
     search: ({ query = "", scope, kind, offset = 0, limit = 20 }) => {
@@ -624,13 +624,14 @@ export function App() {
       openToolView(null, edit);
       return { id, compareId, editing: edit, kind: asset.kind };
     },
-    open_map: ({ level, room, view, edit = false, ...options }) => {
+    open_map: ({ level, room, view, edit = false, layout = false, ...options }) => {
       if (!level) throw new Error("Missing level");
-      if (edit && (level === "skyport" || view === "walk" || Object.keys(options).length))
-        throw new Error("Office editing supports level, room and plan or overview only");
+      if ((layout && !edit) || (edit && (view === "walk" || Object.keys(options).length)))
+        throw new Error("Map editing supports room, layout and plan or overview only");
       if (room && !locations(level).some((r) => r.id === room)) throw new Error("Unknown map room");
       const route = {
         level,
+        layout,
         room: room ?? (level === "skyport" ? locations(level)[0].id : ""),
         view: view ?? (edit ? "plan" : "overview"),
         ...options,
@@ -681,9 +682,7 @@ export function App() {
       onReset={resetFilters}
     />
   );
-  const canEdit = map
-    ? map.level !== "skyport"
-    : selected?.kind === "glb" || selected?.kind === "text";
+  const canEdit = !!map || selected?.kind === "glb" || selected?.kind === "text";
   if (editing && canEdit)
     return (
       <MessagesContext.Provider value={t}>
@@ -699,7 +698,11 @@ export function App() {
               key={map ? "office" : activeId}
               asset={selected}
               map={map}
-              onClose={() => setEditing(false)}
+              onLayout={(next) => setMap(next)}
+              onClose={() => {
+                setEditing(false);
+                if (map?.layout) setMap({ ...map, layout: false });
+              }}
             />
           </Suspense>
         </div>

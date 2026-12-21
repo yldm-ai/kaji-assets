@@ -34,14 +34,14 @@ const model = (object) => include(path.basename(object.model, ".glb"));
 const campus = layer("campus");
 const scenery = campus.filter((o) => ["horizon", "bay", "garden"].includes(o.id)).map(model);
 const districts = campus
-  .filter((o) => o.posZ === -5)
-  .map((o) => ({ id: o.id, model: model(o), z: o.posZ }));
+  .filter((o) => o.model && !["horizon", "bay", "hall", "garden", "star", "spirit"].includes(o.id))
+  .map((o) => ({ id: o.id, model: model(o), z: o.posZ ?? 0 }));
 const office = {};
 for (const obj of layer("office")) {
   if (!obj.model) continue;
   const id = obj.id.replace(/^room_/, "").replace(/^office_/, "");
   const props = (obj.children ?? [])
-    .filter((child) => child.model)
+    .filter((child) => child.model && !child.id.startsWith("wall_"))
     .map((child) => ({
       model: model(child),
       x: child.x ?? 0,

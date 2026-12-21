@@ -403,3 +403,26 @@
   gap: 9px;
   min-height: 26px;
 }
+
+.scene-tabs {
+  display: flex;
+  margin: 14px;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--canvas);
+}
+.scene-tabs button {
+  flex: 1;
+  padding: 7px;
+  border-radius: 6px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.scene-tabs button[aria-pressed="true"] {
+  background: var(--raised);
+  color: var(--text);
+}
+.edit-panel [role="alert"] {
+  color: #ff9999;
+}

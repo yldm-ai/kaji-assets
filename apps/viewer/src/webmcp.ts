@@ -204,6 +204,27 @@ const definitions = {
     },
     [],
   ),
+  layout: tool(
+    "layout",
+    "Read the selected floor and scene layout draft. Open with kaji_open_map edit=true layout=true.",
+    {},
+    [],
+    true,
+  ),
+  edit_layout: tool(
+    "edit_layout",
+    "Move an office room center (x,z), position a Skyport building, or add/update/delete a shared glass wall. Use room from kaji_layout. Wall coordinates are relative to the room center.",
+    {
+      action: choice(["room", "building", "add_wall", "update_wall", "delete_wall"]),
+      room: str,
+      wallId: str,
+      axis: choice(["x", "z"]),
+      length: numberField(0.2, 12),
+      height: numberField(1.2, 2.8),
+      ...transformFields,
+    },
+    ["action", "room"],
+  ),
   batch_furniture: tool(
     "batch_furniture",
     "Apply one undoable change to multiple furniture IDs. Move to another room or translate by dx/dy/dz meters. Duplicate, delete, or update rotation and scale.",
@@ -252,9 +273,10 @@ const definitions = {
   ),
   open_map: tool(
     "open_map",
-    "Open a map using level and room IDs from kaji_status. edit=true opens the shared office furniture draft in plan or overview. Skyport is read-only.",
+    "Open a map using level and room IDs from kaji_status. edit=true opens the shared office furniture draft in plan or overview. Skyport edits open its layout. Set layout=true for office room and partition editing.",
     {
       level: choice(levels),
+      layout: flag,
       room: { type: "string" },
       view: choice(["overview", "plan", "walk"]),
       company: choice(companies),
@@ -390,6 +412,7 @@ export function useWebTools(handlers: Handlers, assetId?: string) {
   }, [assetId]);
 }
 
+export type LayoutInput = Parameters<NonNullable<Handlers["edit_layout"]>>[0];
 export type BatchInput = Parameters<NonNullable<Handlers["batch_furniture"]>>[0];
 export type MapCameraInput = Parameters<NonNullable<Handlers["map_camera"]>>[0];
 export type ViewportInput = Parameters<NonNullable<Handlers["viewport"]>>[0];

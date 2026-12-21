@@ -1,3 +1,9 @@
+import {
+  initialLayout,
+  roomCenters,
+  district as campusPlacement,
+  type Layout,
+} from "../editor/layout.ts";
 import type { Furniture } from "../editor/office.ts";
 import scene from "./scene.json";
 
@@ -15,6 +21,7 @@ export const companies = ["game", "software", "agency", "content"] as const;
 export type Company = (typeof companies)[number];
 export type MapRoute = {
   level: Level;
+  layout?: boolean;
   room: string;
   company?: Company;
   view?: View;
@@ -138,6 +145,7 @@ export function assemble(
   district: string,
   company: Company = "game",
   edits?: readonly Furniture[],
+  layout: Layout = initialLayout,
 ) {
   const parts: Placement[] = [];
   function place(
@@ -159,7 +167,8 @@ export function assemble(
   if (level === "skyport") {
     for (const model of scene.scenery) place(model);
     const area = scene.districts.find((d) => d.id === district) ?? scene.districts[0];
-    place(area.model, 0, area.z);
+    const building = campusPlacement(layout, area.id);
+    place(area.model, building.x, building.z, "building", building.yaw, building.y, building.scale);
     character("ceo", -0.6, 3, 2.95);
     const group =
       area.id === "plaza"
@@ -222,16 +231,17 @@ export function assemble(
     support: "pilot_staff",
     lobby: "ceo",
   };
-  for (const r of scene.floors[level].rooms) {
+  for (const r of roomCenters(layout, level)) {
     room(r.id, r.x, r.z);
     if (actors[r.id]) character(actors[r.id], r.x + r.insideX, r.z + r.insideZ, -0.4);
   }
   return parts;
 }
 
-export function framing({ level, room }: MapRoute) {
+export function framing({ level, room }: MapRoute, layout: Layout = initialLayout) {
   if (level === "skyport") return { x: 0, z: 0, width: 21, depth: 21, limitX: 10, limitZ: 10 };
-  const { rooms, bounds } = scene.floors[level];
+  const { bounds } = scene.floors[level];
+  const rooms = roomCenters(layout, level);
   const target = rooms.find((r) => r.id === room);
   const [limitX, limitZ] = bounds.max;
   return {

@@ -1,3 +1,4 @@
+import { LayoutEditor } from "./LayoutEditor.tsx";
 import { validateText } from "./validate.ts";
 import { useCallback, useEffect, useState } from "react";
 import type { AssetEntry } from "@kaji-assets/catalog/types";
@@ -267,13 +268,20 @@ function FileEditor(props: AssetProps) {
 export default function Editor({
   asset,
   map,
+  onLayout,
   onClose,
 }: {
   asset?: AssetEntry;
   map: MapRoute | null;
+  onLayout: (map: MapRoute) => void;
   onClose: () => void;
 }) {
-  if (map) return <OfficeEditor map={map} onClose={onClose} />;
+  if (map)
+    return map.layout || map.level === "skyport" ? (
+      <LayoutEditor map={map} onLayout={onLayout} onClose={onClose} />
+    ) : (
+      <OfficeEditor map={map} onLayout={onLayout} onClose={onClose} />
+    );
   if (!asset) return null;
   return asset.kind === "text" ? (
     <FileEditor asset={asset} onClose={onClose} />

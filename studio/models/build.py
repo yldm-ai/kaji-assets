@@ -238,7 +238,12 @@ _STATIONS = {
 
 
 def _layout(centers=None, name="research"):
-    zones = [(rid, kind, *(centers or {}).get(rid, (cx, cz)), hw, accent, carpet) for rid, kind, cx, cz, hw, accent, carpet in _ROOMS]
+    floor = name if centers else "office"
+    positions = dict(centers or {})
+    for edit in _EDITS["rooms"]:
+        if edit["level"] == floor:
+            positions[edit["id"]] = (edit["x"], edit["z"])
+    zones = [(rid, kind, *positions.get(rid, (cx, cz)), hw, accent, carpet) for rid, kind, cx, cz, hw, accent, carpet in _ROOMS]
     rooms = []
     for rid, kind, cx, cz, hw, accent, carpet in zones:
         # A zone's way in is near its front-right corner (reception and lounge face their own central entrances).
@@ -302,6 +307,10 @@ def _layout(centers=None, name="research"):
         room["obstacles"] = obstacles + _room_walls(rid, hw, door)
         # Glass hides nothing; only a solid back wall does.
         room["occluders"] = [dict(_rect(-hw, -2.575, hw, -2.425), height=_RECEPTION_HEIGHT if rid == "lobby" else 2.4)] if rid in _SOLID_BACK else []
+        for wall in _EDITS["walls"]:
+            if wall["room"] == rid:
+                dx, dz = (wall["length"] / 2, .05) if wall["axis"] == "x" else (.05, wall["length"] / 2)
+                room["obstacles"].append(_rect(wall["x"] - dx, wall["z"] - dz, wall["x"] + dx, wall["z"] + dz))
         rooms.append(room)
 
     # Corridor graph: 16 junctions (row-major, north to south, west to east), then one junction per aisle between neighbouring zones on each corridor the aisle joins, then one node per room doorway in rooms order. Four east-west corridors cross the floor: behind the north row, on either side of the core and along the south edge. The walkways at the east and west edges join them all; the corridors beside the core join only the two that pass it; each aisle in the north row joins the corridor behind it to the one in front, and each aisle in the south row the corridor south of the core to the one along the south edge.
@@ -363,6 +372,8 @@ def _layout(centers=None, name="research"):
     )
 
 
+_override_path = out / "layout-edits.json"
+_EDITS = json.loads(_override_path.read_text()) if _override_path.exists() else {"rooms": [], "walls": []}
 LAYOUT = _layout()
 
 if "--layout" in sys.argv:
@@ -2397,6 +2408,10 @@ def build_office():
         _front(room["id"], room["half"][0], room["kind"])
         export("office_" + room["id"])
     _write_scene_props()
+    for wall in _EDITS["walls"]:
+        dx, dz = (wall["length"] / 2, 0) if wall["axis"] == "x" else (0, wall["length"] / 2)
+        glass_wall(-dx, -dz, dx, dz, wall["height"], max(1, round(wall["length"] / 1.4)))
+        export(wall["id"])
     _office = False
 
 

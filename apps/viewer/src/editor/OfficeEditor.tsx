@@ -23,7 +23,15 @@ type Floor = Exclude<Level, "skyport">;
 const firstIn = (list: Furniture[], room: string) =>
   list.find((p) => p.room === room && !isLocked(p)) ?? list.find((p) => p.room === room);
 
-export function OfficeEditor({ map, onClose }: { map: MapRoute; onClose: () => void }) {
+export function OfficeEditor({
+  map,
+  onLayout,
+  onClose,
+}: {
+  map: MapRoute;
+  onLayout: (map: MapRoute) => void;
+  onClose: () => void;
+}) {
   const t = useMessages();
   const m = t.editor;
   const name = (model: string) =>
@@ -303,6 +311,21 @@ export function OfficeEditor({ map, onClose }: { map: MapRoute; onClose: () => v
           )}
         </div>
         <aside className="edit-panel">
+          <div className="scene-tabs">
+            <button aria-pressed="true">{m.furniture}</button>
+            <button
+              onClick={() =>
+                onLayout({
+                  level,
+                  room: activeRoom === "floor" ? "" : activeRoom,
+                  view,
+                  layout: true,
+                })
+              }
+            >
+              {m.roomEdit}
+            </button>
+          </div>
           <h2>
             <Armchair />
             {m.furniture}

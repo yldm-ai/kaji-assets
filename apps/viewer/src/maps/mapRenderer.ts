@@ -1,3 +1,4 @@
+import { initialLayout, roomCenters, type Layout } from "../editor/layout.ts";
 import { checkFields, type MapCameraInput } from "../webmcp.ts";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
@@ -83,6 +84,13 @@ export function createMapRenderer(canvas: HTMLCanvasElement) {
     const gltf = await loader.parseAsync(await response.arrayBuffer(), "");
     return gltf.scene;
   }
+  const partitionShape = new THREE.BoxGeometry(1, 1, 1);
+  const glass = new THREE.MeshStandardMaterial({
+    color: 0x54bfd6,
+    roughness: 0.2,
+    transparent: true,
+    opacity: 0.64,
+  });
   let generation = 0;
   const effects: Array<{ model: string; frame: THREE.Group; x: number; y: number; z: number }> = [];
   async function show(
@@ -90,9 +98,10 @@ export function createMapRenderer(canvas: HTMLCanvasElement) {
     district: string,
     company: Company,
     edits?: readonly Furniture[],
+    layout: Layout = initialLayout,
   ) {
     const current = ++generation;
-    const parts = assemble(level, district, company, edits);
+    const parts = assemble(level, district, company, edits, layout);
     const models = await Promise.all(
       parts.map(({ model }) => {
         if (!cache.has(model))
@@ -109,6 +118,21 @@ export function createMapRenderer(canvas: HTMLCanvasElement) {
     if (signal.aborted || current !== generation) return;
     for (const layer of Object.values(layers)) layer.clear();
     effects.length = 0;
+    if (level !== "skyport") {
+      const centers = roomCenters(layout, level);
+      for (const wall of layout.walls) {
+        const room = centers.find((r) => r.id === wall.room);
+        if (!room) continue;
+        const mesh = new THREE.Mesh(partitionShape, glass);
+        mesh.scale.set(
+          wall.axis === "x" ? wall.length : 0.1,
+          wall.height,
+          wall.axis === "z" ? wall.length : 0.1,
+        );
+        mesh.position.set(room.x + wall.x, wall.height / 2, room.z + wall.z);
+        layers.building.add(mesh);
+      }
+    }
     parts.forEach(({ model, x, y, z, yaw, scale, layer, id }, i) => {
       // Each actor occurs once. Keep its skeleton intact and share immutable mesh resources for props.
       const instance =
@@ -277,12 +301,12 @@ export function createMapRenderer(canvas: HTMLCanvasElement) {
   observer.observe(canvas);
   resize();
 
-  function focus(route: MapRoute, view: View) {
+  function focus(route: MapRoute, view: View, layout: Layout = initialLayout) {
     controls?.dispose();
     controls = undefined;
     held.clear();
     drag = undefined;
-    area = framing(route);
+    area = framing(route, layout);
     outside = route.level === "skyport";
     world.background = outside ? new THREE.Color(0x9d95c1) : null;
     const { x, z } = area;
@@ -386,6 +410,8 @@ export function createMapRenderer(canvas: HTMLCanvasElement) {
       for (const model of cache.values()) void model.then(release, () => {});
       cache.clear();
       release(pedestal);
+      partitionShape.dispose();
+      glass.dispose();
       renderer.dispose();
     },
   };
