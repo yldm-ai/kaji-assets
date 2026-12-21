@@ -3,6 +3,7 @@ import { resolveLanguage } from "./i18n.ts";
 import {
   displayName,
   manifestStatus,
+  modelThumbnailKey,
   filterAssets,
   selectionIndex,
   sortAssets,
@@ -69,6 +70,38 @@ describe("inspection workflow", () => {
     expect(manifestStatus({ ...item, contentHash: "different" })).toBe("hashMismatch");
     expect(manifestStatus({ ...item, manifest: { ...item.manifest, sizeMatches: false } })).toBe(
       "mismatch",
+    );
+  });
+  it("uses a size-matched legacy thumbnail without claiming hash verification", () => {
+    const manifest = {
+      key: "ceo",
+      registered: true,
+      sha256: "9b109c5e24582fb4",
+      sizeMatches: true,
+    };
+    const item = { ...assets[0], manifest };
+    expect(modelThumbnailKey(item)).toBe("ceo-9b109c5e2458");
+    expect(manifestStatus(item)).toBe("registered");
+    expect(modelThumbnailKey({ ...item, contentHash: manifest.sha256 })).toBe("ceo-9b109c5e2458");
+    expect(modelThumbnailKey({ ...item, contentHash: "changed" })).toBeUndefined();
+    expect(
+      modelThumbnailKey({ ...item, manifest: { ...manifest, sizeMatches: false } }),
+    ).toBeUndefined();
+    expect(
+      modelThumbnailKey({ ...item, manifest: { ...manifest, sizeMatches: undefined } }),
+    ).toBeUndefined();
+    expect(
+      modelThumbnailKey({ ...item, manifest: { ...manifest, registered: false } }),
+    ).toBeUndefined();
+    expect(
+      modelThumbnailKey({ ...item, manifest: { ...manifest, sha256: undefined } }),
+    ).toBeUndefined();
+  });
+  it("keeps runtime thumbnails separate from same-name sources", () => {
+    const item = { ...assets[0], category: "runtime" as const };
+    expect(modelThumbnailKey(item)).toBeUndefined();
+    expect(modelThumbnailKey({ ...item, contentHash: "9b109c5e24582fb4" })).toBe(
+      "runtime-ceo-9b109c5e2458",
     );
   });
   it("prefers matching runtime models and otherwise pairs portraits by name", () => {

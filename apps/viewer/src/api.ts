@@ -10,8 +10,8 @@ function withBase(relativePath: string): string {
 }
 
 export async function fetchCatalog(signal?: AbortSignal): Promise<CatalogSnapshot> {
-  const url = isStaticCatalog ? withBase("catalog.json") : "/api/catalog";
-  const response = await fetch(url, { signal });
+  const url = isStaticCatalog ? withBase(import.meta.env.VITE_CATALOG_PATH) : "/api/catalog";
+  const response = await fetch(url, { signal, cache: "no-cache" });
   if (!response.ok) {
     throw new Error(`HTTP ${response.status}`);
   }
