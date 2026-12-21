@@ -11,11 +11,14 @@ const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../
 describe("scanCatalog", () => {
   it("indexes all registered source assets in kaji-assets", async () => {
     const snapshot = await scanCatalog(repoRoot);
+    const custom = snapshot.assets.filter((a) => a.id.startsWith("studio/library/files/"));
     expect(snapshot.counts.cast).toBe(7);
-    expect(snapshot.counts.props).toBe(14);
-    expect(snapshot.counts.art).toBe(13);
-    const documents = snapshot.assets.filter((item) => item.category === "documents");
-    expect(snapshot.counts.documents).toBe(6);
+    expect(snapshot.counts.props).toBe(14 + custom.filter((a) => a.kind === "glb").length);
+    expect(snapshot.counts.art).toBe(13 + custom.filter((a) => a.kind === "image").length);
+    const documents = snapshot.assets.filter(
+      (item) => item.category === "documents" && !custom.includes(item),
+    );
+    expect(snapshot.counts.documents).toBe(6 + custom.filter((a) => a.kind === "text").length);
     expect(documents.map((item) => item.relativePath).sort()).toEqual([
       "studio/models/props/board.cad.yaml",
       "studio/models/props/desk.cad.yaml",

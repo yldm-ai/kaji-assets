@@ -49,9 +49,17 @@ Opens at `http://127.0.0.1:4173`. Switch between Sources and Runtime to inspect 
 
 ### Editing and transfer
 
-Use Edit on a GLB to adjust its transform, materials, base color texture or node rotations. A duration creates a rest–pose–rest clip. Edit on Maps opens furniture, room, partition and Skyport tools. Game-controlled placements stay locked. Drafts use browser storage scoped to the asset revision. Use Asset transfer to load embedded GLBs, images, documents or ZIPs into the current tab and download selected originals or saved edits. Include map edits to bundle furniture and layout files. Reloading drops imported files. Export before leaving the page.
+Edit a GLB to adjust transforms, materials, textures, individual vertices, UVs and skin weights. Bind a two-bone rig to an unskinned mesh or use existing bones. Add rotation keys on named animation tracks, scrub the timeline, play the clip and export a GLB. Raster tools support drawing, erasing, cropping and resizing. SVG is preview-only. On office maps, select and move furniture, drag out walls, add doors and windows, and create named floor variants for the five game floors. Room positions vary by floor, while partitions and furniture are shared. Game-controlled placements stay locked.
 
-On browsers with WebMCP enabled, start with `kaji_status` for the available tools, then `kaji_search`, `kaji_open_asset` or `kaji_open_map`. Use `edit: true` for editing and check readiness before sending changes. Use `kaji_draft` for the ID required by undo, export and scene import. `kaji_import_assets` takes raw base64. `kaji_export_batch` downloads a ZIP. The browser has no repository credentials.
+Asset transfer creates new models, images and documents, imports files or ZIPs, and exports selected originals or saved edits. Include map edits to bundle furniture and layout files. Local imports and version snapshots persist in IndexedDB for the same browser and origin. Drafts are scoped to the asset revision. Keep an exported copy before clearing browser storage.
+
+On browsers with WebMCP enabled, start with `kaji_status` for the available tools, then `kaji_search`, `kaji_open_asset` or `kaji_open_map`. Use `edit: true` for editing and check readiness before sending changes. Use `kaji_draft` for the ID required by undo, export and scene import. `kaji_import_assets` takes raw base64. `kaji_export_batch` downloads a ZIP. Use `kaji_mesh`, `kaji_edit_mesh`, `kaji_timeline`, `kaji_edit_image`, `kaji_floor` and `kaji_furniture_selection` for authoring. Use `kaji_versions` for checkpoints and `kaji_sync` to check, save or publish with a paired server.
+
+### Save to a checkout and preview live
+
+Run `pnpm studio:serve` in this checkout. Open `http://127.0.0.1:5269` or pair the hosted viewer at `https://kaji.yldm.ai/models/` using the terminal session code under Asset transfer → Kaji Studio. Check the proposed paths first. Save writes validated files to a clean feature branch without committing or pushing. Commit or move those changes before saving again. The browser has no repository credentials.
+
+Launch Kaji with `KAJI_LIVE_ASSETS=/absolute/path/to/kaji-assets/build/live` in its environment. Publish prepares a local revision and switches `CURRENT` when ready. The Studio view reloads the scene after validating the new revision. Choose an existing game target for a new file. Include all desired edits in each publish, as revisions start from the checkout. Runtime-only previews copy the existing runtime. Source or layout changes require the rebuild tools below. Old revision directories remain available for rollback. Without the environment variable Kaji uses its embedded assets. This workflow does not release a runtime module.
 
 ### Workspace Checks & Tests
 
@@ -85,7 +93,7 @@ From the Kaji workspace root, run `go work use ./kaji-assets/runtime` with this 
 
 ## Updating Assets
 
-For Viewer exports, run `pnpm studio:apply /path/to/kaji-assets.zip` to inspect the proposed files and hashes. Add `--write --rebuild` on a clean feature branch to apply validated edits, refresh the source manifest, rebuild the runtime and map previews, and run the checks below. Blender, Kiln, yq v4 and Go are required for rebuilding. A single file can target an existing catalog path using `--replace=studio/props/award-ai.glb`. Runtime GLB and raster image replacements live in `studio/overrides/` and take precedence over generated files. Review these overrides when changing the corresponding sources. Derived documents and new unregistered paths cannot be overwritten through the importer.
+For Viewer exports, run `pnpm studio:apply /path/to/kaji-assets.zip` to inspect the proposed files and hashes. Add `--write --rebuild` on a clean feature branch to apply validated edits, refresh the source manifest, rebuild the runtime and map previews, and run the checks below. Blender, Kiln, yq v4 and Go are required for rebuilding. A single file can target an existing catalog path using `--replace=studio/props/award-ai.glb`. Runtime GLB and raster image replacements live in `studio/overrides/` and take precedence over generated files. Review these overrides when changing the corresponding sources. New, single-level filenames from imports are stored in `studio/library/files/`. Derived documents and arbitrary paths cannot be overwritten. Use `--live` to publish a local preview without writing to the source tree.
 
 To make the same changes manually, follow these steps.
 

@@ -121,6 +121,18 @@ const idList = {
   uniqueItems: true,
 } as const;
 const definitions = {
+  sync: tool(
+    "sync",
+    "Check or save selected files on a clean feature branch, or publish a live preview to a paired local Kaji instance. Use check first. No GitHub push. Use replace to map a single file to an existing compatible catalog path.",
+    {
+      ids: idList,
+      action: choice(["check", "save", "publish"]),
+      edited: flag,
+      scenes: flag,
+      replace: str,
+    },
+    ["action"],
+  ),
   mesh: tool(
     "mesh",
     "Inspect a mesh primitive, vertex, UV and skin weights. Primitive and vertex indexes start at zero.",
@@ -322,6 +334,12 @@ const definitions = {
     },
     ["action", "room"],
   ),
+  furniture_selection: tool(
+    "furniture_selection",
+    "Focus a room, set drag snapping, or replace the batch selection with editable furniture IDs. Pass an empty ids array to clear the selection.",
+    { room: str, snap: flag, ids: { ...idList, minItems: 0 } },
+    [],
+  ),
   batch_furniture: tool(
     "batch_furniture",
     "Apply one undoable change to multiple furniture IDs. Move to another room or translate by dx/dy/dz meters. Duplicate, delete, or update rotation and scale.",
@@ -360,7 +378,7 @@ const definitions = {
   ),
   open_asset: tool(
     "open_asset",
-    "Open an exact asset ID from kaji_search. Check kaji_status for editor readiness. Optionally compare a second ID or edit a GLB or text draft. Set edit=false to return to preview.",
+    "Open an exact asset ID from kaji_search. Check kaji_status for editor readiness. Optionally compare a second ID or edit a GLB, raster image or text draft. Set edit=false to return to preview.",
     {
       id: { type: "string" },
       compareId: { type: "string" },

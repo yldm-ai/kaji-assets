@@ -1,4 +1,6 @@
-import { createHash } from "node:crypto";
+import { cp, mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { randomUUID, createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { readFile, stat, lstat, mkdir, writeFile, rename, unlink } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
@@ -35,15 +37,27 @@ async function destination(name) {
   return target;
 }
 
-export async function plan(entries) {
+export async function plan(entries, live = false) {
   const catalog = await scanCatalog(root);
   const known = new Map(catalog.assets.map((a) => [a.relativePath, a]));
   const manifest = JSON.parse(await readFile(path.join(root, "studio/sources.json"), "utf8"));
   const changes = new Map();
   const io = new NodeIO().registerExtensions(ALL_EXTENSIONS);
   let updated = false;
-  for (const [name, bytes] of Object.entries(entries)) {
-    const asset = known.get(name);
+  const targets = new Set();
+  for (const [original, bytes] of Object.entries(entries)) {
+    const imported = original.startsWith("imports/");
+    const name = imported ? "studio/library/files/" + original.slice(8) : original;
+    const custom =
+      /^studio\/library\/files\/[\p{L}\p{N}_-][\p{L}\p{N}_. -]{0,125}\.(glb|png|jpg|jpeg|webp|yaml|yml|json|md|txt)$/u.test(
+        name,
+      );
+    if (targets.has(name) || (imported && !custom))
+      throw new Error("Invalid or duplicate filename");
+    targets.add(name);
+    const asset = known.get(name) ?? (custom ? { category: "library" } : undefined);
+    if (imported && known.has(name) && asset?.contentHash !== sha(bytes))
+      throw new Error("Use the existing library entry or choose a different filename");
     if (!bytes.length || bytes.length > maxFileBytes) throw new Error("Invalid file size: " + name);
     if (name === placements || name === layout) {
       const data = JSON.parse(decode(bytes));
@@ -53,7 +67,18 @@ export async function plan(entries) {
       continue;
     }
     if (!asset || asset.category === "build") throw new Error("Unknown destination: " + name);
-    if (asset.contentHash === sha(bytes)) continue;
+    if (
+      asset.contentHash === sha(bytes) &&
+      !(
+        live &&
+        (name.startsWith("motion/art/") ||
+          name.startsWith("studio/cast/") ||
+          name.startsWith("studio/props/") ||
+          name.endsWith(".cad.yaml") ||
+          name === "studio/office.scene.yaml")
+      )
+    )
+      continue;
     if (name === scene && Object.hasOwn(entries, placements)) {
       if (decode(bytes) !== exportOffice(JSON.parse(decode(entries[placements]))))
         throw new Error("Conflicting scene and furniture edits");
@@ -63,12 +88,12 @@ export async function plan(entries) {
       embeddedGlb(bytes);
       const doc = await io.readBinary(bytes);
       if (!doc.getRoot().listMeshes().length) throw new Error("Empty model: " + name);
-    } else if (name.endsWith(".png") || name.endsWith(".jpg")) {
+    } else if (/\.(png|webp|jpe?g)$/.test(name)) {
       const image = sharp(bytes, { failOn: "warning" });
-      if ((await image.metadata()).format !== (name.endsWith(".png") ? "png" : "jpeg"))
+      if ((await image.metadata()).format !== path.extname(name).slice(1).replace(/^jpg$/, "jpeg"))
         throw new Error("Image format mismatch: " + name);
       await image.stats();
-    } else if (name.endsWith(".cad.yaml") || name === "studio/office.scene.yaml") {
+    } else if (custom || name.endsWith(".cad.yaml") || name === "studio/office.scene.yaml") {
       const text = decode(bytes);
       if (validateText(name, text)) throw new Error("Invalid document: " + name);
       if (name === "studio/office.scene.yaml") {
@@ -90,7 +115,7 @@ export async function plan(entries) {
     const target =
       asset.category === "runtime" ? "studio/overrides/" + name.slice("runtime/".length) : name;
     changes.set(target, bytes);
-    if (asset.category === "cast" || asset.category === "props") {
+    if (!custom && (asset.category === "cast" || asset.category === "props")) {
       const spec = Object.values(manifest[asset.category]).find(
         (item) => "studio/" + asset.category + "/" + item.file === name,
       );
@@ -109,23 +134,79 @@ export async function plan(entries) {
     const original = await readFile(file).catch((e) => {
       if (e.code !== "ENOENT") throw e;
     });
-    if (original && original.equals(bytes)) changes.delete(name);
+    if (!live && original && original.equals(bytes)) changes.delete(name);
   }
   return changes;
+}
+
+async function publish(changes) {
+  const live = path.resolve(process.env.KAJI_LIVE_ASSETS || path.join(root, "build/live"));
+  await mkdir(live, { recursive: true });
+  const rev = randomUUID(),
+    out = path.join(live, rev);
+  const work = await mkdtemp(path.join(tmpdir(), "kaji-live-"));
+  const sourceEdits = [...changes.keys()].filter((n) => !n.startsWith("studio/overrides/"));
+  const mapsOnly = sourceEdits.every((n) => n === layout || n === placements);
+  try {
+    if (sourceEdits.some((n) => n.startsWith("studio/library/")))
+      throw new Error("Choose an existing game file as the replacement target");
+    if (!sourceEdits.length) {
+      for (const sub of ["studio", "motion"])
+        await cp(path.join(root, "runtime", sub), path.join(out, sub), { recursive: true });
+      for (const [name, data] of changes)
+        await writeFile(path.join(out, name.slice("studio/overrides/".length)), data);
+    } else {
+      for (const sub of ["studio", "motion"])
+        await cp(path.join(root, sub), path.join(work, sub), {
+          recursive: true,
+          filter: (file) => !file.endsWith("__pycache__") && !file.endsWith("/library"),
+        });
+      for (const [name, data] of changes) {
+        const file = path.join(work, name);
+        await mkdir(path.dirname(file), { recursive: true });
+        await writeFile(file, data);
+      }
+      run(
+        "python3",
+        [
+          "studio/rebuild.py",
+          "--output",
+          out,
+          ...(mapsOnly ? ["--preview-base", path.join(root, "runtime")] : []),
+        ],
+        work,
+      );
+    }
+    const sceneData = await readFile(path.join(out, "studio/office.scene.yaml"), "utf8");
+    if (validateText("office.scene.yaml", sceneData)) throw new Error("Invalid runtime scene");
+    const pointer = path.join(live, rev + ".tmp");
+    await writeFile(pointer, rev + "\n", { flag: "wx" });
+    await rename(pointer, path.join(live, "CURRENT"));
+    console.log("Published " + rev);
+  } catch (e) {
+    await rm(out, { recursive: true, force: true });
+    throw e;
+  } finally {
+    await rm(work, { recursive: true, force: true });
+  }
 }
 
 async function main() {
   const [input, ...flags] = process.argv.slice(2);
   const replace = flags.find((arg) => arg.startsWith("--replace="))?.slice(10);
   const rebuild = flags.includes("--rebuild");
+  const live = flags.includes("--live");
   const write = flags.includes("--write");
   if (
     !input ||
-    flags.some((arg) => !["--write", "--rebuild", "--replace=" + replace].includes(arg)) ||
-    (rebuild && !write)
+    flags.some(
+      (arg) => !["--live", "--write", "--rebuild", "--replace=" + replace].includes(arg),
+    ) ||
+    (rebuild && !write) ||
+    (live && write)
   )
     throw new Error(
-      "Usage: pnpm studio:apply <bundle.zip | file> [--replace=<catalog path>] [--write [--rebuild]]",
+      "Usage: pnpm studio:apply <bundle.zip | file> [--replace=<catalog path>] [--write [--rebuild] | --live]",
     );
   if ((await stat(input)).size > maxArchiveBytes) throw new Error("Oversized input");
   const bytes = new Uint8Array(await readFile(input));
@@ -145,8 +226,12 @@ async function main() {
     } else if (path.basename(input) === "placements.json") inputEntries = { [placements]: bytes };
     else if (path.basename(input) === "layout-edits.json") inputEntries = { [layout]: bytes };
   }
-  const changes = await plan(inputEntries);
+  const changes = await plan(inputEntries, live);
   for (const [name, value] of changes) console.log(name, value.length, sha(value));
+  if (live) {
+    await publish(changes);
+    return;
+  }
   if (!write) {
     console.log("Dry run. No files changed.");
     return;

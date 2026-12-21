@@ -182,6 +182,20 @@ export function OfficeEditor({
     return { affected: input.ids?.length, items: result.changed };
   }
   useWebTools({
+    furniture_selection: (input) => {
+      if (input.room !== undefined && !roomIds.includes(input.room))
+        throw new Error("Unknown room");
+      if (input.ids?.some((id) => !current.some((item) => item.id === id && !isLocked(item))))
+        throw new Error("Unknown or game-controlled placement");
+      if (input.room !== undefined) openRoom(input.room);
+      if (input.ids) check(input.ids);
+      if (input.snap !== undefined) setSnap(input.snap);
+      return {
+        checked: input.ids ?? ids,
+        snap: input.snap ?? snap,
+        room: input.room ?? activeRoom,
+      };
+    },
     batch_furniture: batch,
     map_camera: (input) => {
       if (input.retry) {
@@ -200,6 +214,8 @@ export function OfficeEditor({
         status,
         room,
         rooms: roomIds,
+        checked: ids,
+        snap,
         center: roomCenters(layout, level).find((r) => r.id === room),
         walls: layout.walls.filter((w) => w.room === room),
         models: propModels,

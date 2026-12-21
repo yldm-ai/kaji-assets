@@ -1,3 +1,4 @@
+import { studioCode } from "./pairing.ts";
 import { persist, listLocal, versions, checkpoint, restore, blankFile } from "./vault.ts";
 import type { AssetEntry, CatalogSnapshot } from "@kaji-assets/catalog/types";
 import {
@@ -535,7 +536,7 @@ export function App() {
       attachFiles([file]);
       setImports((list) => list.map((a) => (a.id === id ? file.entry : a)));
     }
-    openToolView(null, entry.kind !== "image" || !entry.relativePath.endsWith(".svg"));
+    openToolView(null, !entry.relativePath.toLowerCase().endsWith(".svg"));
     resetFilters();
     setRuntime(entry.category === "runtime");
     setReferenceId(null);
@@ -553,6 +554,19 @@ export function App() {
     import_assets: async ({ name, data }, signal) => {
       const { decodeData } = await import("./transfer.ts");
       return addFiles([new File([decodeData(data!)], name!)], signal);
+    },
+    sync: async ({ action, ids = [], edited = true, scenes = false, replace }, signal) => {
+      const entries = ids.map(byId);
+      if (replace && byId(replace).kind !== entries[0]?.kind)
+        throw new Error("Incompatible target");
+      return (await import("./transfer.ts")).syncStudio(
+        action!,
+        entries,
+        edited,
+        scenes,
+        signal,
+        replace,
+      );
     },
     export_batch: async ({ ids = [], edited = true, scenes = false }, signal) =>
       (await import("./transfer.ts")).exportAssets(ids.map(byId), edited, scenes, signal),
@@ -654,6 +668,7 @@ export function App() {
     status: () => ({
       loading,
       available: activeToolNames(),
+      localStudio: !!studioCode(),
       language,
       library: {
         scope: runtime ? "runtime" : "source",

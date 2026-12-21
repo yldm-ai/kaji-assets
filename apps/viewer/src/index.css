@@ -1627,3 +1627,35 @@ dialog.transfer[open] {
   border-radius: 8px;
   min-width: 0;
 }
+
+.studio-sync {
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+  overflow: auto;
+  flex-shrink: 0;
+  max-height: 42%;
+  font-size: 12px;
+}
+.studio-sync summary {
+  cursor: pointer;
+  color: #bdc5ff;
+}
+.studio-sync > * + * {
+  display: block;
+  margin-top: 8px;
+}
+.studio-sync select {
+  background: var(--raised);
+  color: inherit;
+  max-width: 100%;
+  border-radius: 6px;
+  height: 30px;
+  padding: 0 8px;
+}
+.studio-sync p {
+  overflow-wrap: anywhere;
+  color: var(--muted);
+}
+dialog.transfer[open] {
+  overflow: auto;
+}

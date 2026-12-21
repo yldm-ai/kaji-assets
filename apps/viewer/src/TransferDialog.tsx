@@ -1,3 +1,4 @@
+import { pairStudio, studioCode } from "./pairing.ts";
 import { versions } from "./vault.ts";
 import type { AssetEntry } from "@kaji-assets/catalog/types";
 import { useEffect, useState, useRef } from "react";
@@ -54,6 +55,48 @@ export function TransferDialog({
   const [edited, setEdited] = useState(true);
   const [scenes, setScenes] = useState(false);
   const [selected, setSelected] = useState(new Set(current ? [current] : []));
+  const [code, setCode] = useState(() => studioCode());
+  const [pair, setPair] = useState("");
+  const [result, showResult] = useState("");
+  const [replace, target] = useState("");
+  const single =
+    !scenes && selected.size === 1 ? assets.find((a) => selected.has(a.id)) : undefined;
+  async function sync(action: "check" | "save" | "publish") {
+    setBusy(true);
+    setError("");
+    showResult("");
+    try {
+      const plan = await (
+        await import("./transfer.ts")
+      ).syncStudio(
+        action,
+        assets.filter((a) => selected.has(a.id)),
+        edited,
+        scenes,
+        undefined,
+        (single && replace) || undefined,
+      );
+      showResult(
+        (plan.revision
+          ? t.editor.done + " · " + plan.revision.slice(0, 8)
+          : t.editor.changedFiles + " · " + plan.files.length) +
+          " " +
+          plan.files.join(", "),
+      );
+    } catch (e) {
+      setError(
+        e instanceof Error && e.message === "branch"
+          ? t.editor.branchError
+          : e instanceof Error && e.message === "target"
+            ? t.editor.replaceFile
+            : e instanceof TypeError
+              ? t.editor.runLocal
+              : t.editor.invalidFile,
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const task = useRef<AbortController | null>(null);
@@ -75,6 +118,8 @@ export function TransferDialog({
       if (add) ids.add(id);
       else ids.delete(id);
     setSelected(ids);
+    target("");
+    showResult("");
   }
   async function run(files?: File[]) {
     if (busy) return;
@@ -262,6 +307,85 @@ export function TransferDialog({
             <Download />
             {t.editor.pack} · {selected.size} {busy ? "…" : "ZIP"}
           </button>
+          <details className="studio-sync">
+            <summary>Kaji Studio</summary>
+            {!code ? (
+              <>
+                <small>{t.editor.runLocal}</small>
+                <div className="transfer-filter">
+                  <input
+                    type="password"
+                    autoComplete="off"
+                    placeholder={t.editor.pair}
+                    aria-label={t.editor.pair}
+                    value={pair}
+                    onChange={(e) => setPair(e.target.value)}
+                  />
+                  <button
+                    disabled={!pair.trim()}
+                    onClick={() => {
+                      pairStudio(pair.trim());
+                      setCode(pair.trim());
+                      setPair("");
+                    }}
+                  >
+                    {t.editor.connect}
+                  </button>
+                </div>
+              </>
+            ) : (
+              <>
+                {single && (
+                  <select
+                    value={replace}
+                    aria-label={t.editor.replaceFile}
+                    onChange={(e) => target(e.target.value)}
+                  >
+                    <option value="">{t.editor.newEntry}</option>
+                    {assets
+                      .filter(
+                        (a) =>
+                          a.kind === single.kind &&
+                          !a.id.startsWith("imports/") &&
+                          a.id !== single.id,
+                      )
+                      .map((a) => (
+                        <option key={a.id} value={a.id}>
+                          {a.relativePath}
+                        </option>
+                      ))}
+                  </select>
+                )}
+                <div className="transfer-options">
+                  {(["check", "save", "publish"] as const).map((action) => (
+                    <button
+                      key={action}
+                      disabled={busy || (!selected.size && !scenes)}
+                      onClick={() => void sync(action)}
+                    >
+                      {action === "check"
+                        ? t.editor.previewWrite
+                        : action === "save"
+                          ? t.editor.repo
+                          : t.editor.publish}
+                    </button>
+                  ))}
+                  {!import.meta.env.KAJI_STUDIO && (
+                    <button
+                      onClick={() => {
+                        pairStudio("");
+                        setCode("");
+                      }}
+                    >
+                      {t.editor.disconnect}
+                    </button>
+                  )}
+                </div>
+              </>
+            )}
+            {busy && <small>{t.editor.saving}</small>}
+            {result && <p role="status">{result}</p>}
+          </details>
         </>
       )}
     </dialog>

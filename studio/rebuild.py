@@ -172,6 +172,7 @@ def export_runtime(ui, output, library=LIBRARY):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--sources-only", action="store_true")
+    parser.add_argument("--preview-base", type=Path, help="Reuse the shipped cast and props for local floor previews")
     parser.add_argument("--output", type=Path, default=ROOT / "build")
     args = parser.parse_args()
     artwork = verify_sources()
@@ -184,7 +185,17 @@ def main():
         sys.exit("Choose an output directory separate from the source library.")
     with tempfile.TemporaryDirectory(prefix="kaji-studio-") as folder:
         ui = Path(folder)
-        generate(stage(ui, artwork))
+        models = stage(ui, artwork)
+        if args.preview_base:
+            runtime = args.preview_base
+            shutil.copytree(runtime / "motion/art", ui / "motion/art", dirs_exist_ok=True)
+            shutil.copytree(runtime / "studio/models", models, dirs_exist_ok=True)
+            for stale in models.glob("wall_*.glb"):
+                stale.unlink()
+            for option in ("--layout", "--office"):
+                subprocess.run([sys.executable, "build.py", option], cwd=models, check=True)
+        else:
+            generate(models)
         apply_viewer_edits(ui)
         export_runtime(ui, args.output)
 
