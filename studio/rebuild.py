@@ -3,6 +3,7 @@
 import argparse
 import hashlib
 import json
+import math
 import shutil
 import subprocess
 import sys
@@ -141,7 +142,7 @@ def apply_viewer_edits(ui, library=LIBRARY):
             obj["children"] = props + [child for child in obj.get("children") or [] if not child["id"].startswith("prop_")]
     for wall in edits["walls"]:
         obj = offices["room_" + wall["room"]]
-        obj["children"] = (obj.get("children") or []) + [{"id": wall["id"], "model": "models/" + wall["id"] + ".glb", "x": wall["x"], "posZ": wall["z"]}]
+        obj["children"] = (obj.get("children") or []) + [{"id": wall["id"], "model": "models/" + wall["id"] + ".glb", "x": wall["x"], "posZ": wall["z"], "rotY": -math.radians(wall.get("angle", 90 if wall["axis"] == "z" else 0))}]
     path.write_text(json.dumps(scene, indent=2) + "\n")
 
 

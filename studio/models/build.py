@@ -309,8 +309,18 @@ def _layout(centers=None, name="research"):
         room["occluders"] = [dict(_rect(-hw, -2.575, hw, -2.425), height=_RECEPTION_HEIGHT if rid == "lobby" else 2.4)] if rid in _SOLID_BACK else []
         for wall in _EDITS["walls"]:
             if wall["room"] == rid:
-                dx, dz = (wall["length"] / 2, .05) if wall["axis"] == "x" else (.05, wall["length"] / 2)
-                room["obstacles"].append(_rect(wall["x"] - dx, wall["z"] - dz, wall["x"] + dx, wall["z"] + dz))
+                a = math.radians(wall.get("angle", 90 if wall["axis"] == "z" else 0))
+                c, s = math.cos(a), math.sin(a)
+                half = wall["length"] / 2
+                spans = [(-half, -.5), (.5, half)] if wall.get("kind") == "door" else [(-half, half)]
+                for start, end in spans:
+                    count = math.ceil((end - start) / .12) if abs(c * s) > .001 else 1
+                    step = (end - start) / count
+                    dx, dz = abs(c) * step / 2 + abs(s) * .05, abs(s) * step / 2 + abs(c) * .05
+                    for i in range(count):
+                        t = start + step * (i + .5)
+                        x, z = wall["x"] + c * t, wall["z"] + s * t
+                        room["obstacles"].append(_rect(x - dx, z - dz, x + dx, z + dz))
         rooms.append(room)
 
     # Corridor graph: 16 junctions (row-major, north to south, west to east), then one junction per aisle between neighbouring zones on each corridor the aisle joins, then one node per room doorway in rooms order. Four east-west corridors cross the floor: behind the north row, on either side of the core and along the south edge. The walkways at the east and west edges join them all; the corridors beside the core join only the two that pass it; each aisle in the north row joins the corridor behind it to the one in front, and each aisle in the south row the corridor south of the core to the one along the south edge.
@@ -353,7 +363,7 @@ def _layout(centers=None, name="research"):
         doors[room["id"]] = n
         # Link the door to the junctions on either side of it along the nearest east-west corridor.
         row = rows[min(range(len(zs)), key=lambda k: abs(zs[k] - z))]
-        west = max(k for k in range(len(row)) if nodes[row[k]][0] < x)
+        west = min(len(row) - 2, max((k for k in range(len(row)) if nodes[row[k]][0] < x), default=0))
         edges.append([row[west], n])
         edges.append([n, row[west + 1]])
     foyer = next(r for r in rooms if r["id"] == "lobby")
@@ -2409,8 +2419,19 @@ def build_office():
         export("office_" + room["id"])
     _write_scene_props()
     for wall in _EDITS["walls"]:
-        dx, dz = (wall["length"] / 2, 0) if wall["axis"] == "x" else (0, wall["length"] / 2)
-        glass_wall(-dx, -dz, dx, dz, wall["height"], max(1, round(wall["length"] / 1.4)))
+        length, h, kind = wall["length"], wall["height"], wall.get("kind", "glass")
+        if kind == "door":
+            for side in (-1, 1):
+                part("steel", side * (length + 1) / 4, h / 2, 0, (length - 1) / 2, h, .1)
+            part("steel", 0, (h + 2) / 2, 0, 1, h - 2, .1)
+        elif kind == "window":
+            part("steel", 0, .425, 0, length, .85, .1)
+            part("glass", 0, .85 + (h - 1) / 2, 0, length, h - 1, .08)
+            part("steel", 0, h - .075, 0, length, .15, .1)
+        elif kind == "solid":
+            part("steel", 0, h / 2, 0, length, h, .1)
+        else:
+            glass_wall(-length / 2, 0, length / 2, 0, h, max(1, round(length / 1.4)))
         export(wall["id"])
     _office = False
 

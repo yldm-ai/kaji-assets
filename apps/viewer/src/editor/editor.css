@@ -502,3 +502,16 @@
 .author-fold[open] summary {
   color: #bdc5ff;
 }
+
+.wall-overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  cursor: crosshair;
+}
+.draw-wall[aria-pressed="true"] {
+  background: var(--color-primary);
+  color: white;
+}

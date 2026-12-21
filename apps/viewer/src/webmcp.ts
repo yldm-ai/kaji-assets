@@ -300,14 +300,22 @@ const definitions = {
     [],
     true,
   ),
+  floor: tool(
+    "floor",
+    "Create, activate or remove a named floor plan for the current game storey. Creating copies the active room arrangement. Use an empty name to return to the original.",
+    { action: choice(["create", "activate", "remove"]), name: str },
+    ["action", "name"],
+  ),
   edit_layout: tool(
     "edit_layout",
-    "Move an office room center (x,z), position a Skyport building, or add/update/delete a shared glass wall. Use room from kaji_layout. Wall coordinates are relative to the room center.",
+    "Move an office room center (x,z), position a Skyport building, or add/update/delete a shared glass or solid wall, doorway or window (angle measured from X toward Z in degrees). Use room from kaji_layout. Wall coordinates are relative to the room center.",
     {
       action: choice(["room", "building", "add_wall", "update_wall", "delete_wall"]),
       room: str,
       wallId: str,
       axis: choice(["x", "z"]),
+      kind: choice(["glass", "solid", "door", "window"]),
+      angle: numberField(-180, 180),
       length: numberField(0.2, 12),
       height: numberField(1.2, 2.8),
       ...transformFields,

@@ -1,4 +1,4 @@
-import { initialLayout, roomCenters, type Layout } from "../editor/layout.ts";
+import { wallAngle, initialLayout, roomCenters, type Layout } from "../editor/layout.ts";
 import { checkFields, type MapCameraInput } from "../webmcp.ts";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
@@ -85,6 +85,7 @@ export function createMapRenderer(canvas: HTMLCanvasElement) {
     return gltf.scene;
   }
   const partitionShape = new THREE.BoxGeometry(1, 1, 1);
+  const solid = new THREE.MeshStandardMaterial({ color: 0x818498 });
   const glass = new THREE.MeshStandardMaterial({
     color: 0x54bfd6,
     roughness: 0.2,
@@ -123,14 +124,26 @@ export function createMapRenderer(canvas: HTMLCanvasElement) {
       for (const wall of layout.walls) {
         const room = centers.find((r) => r.id === wall.room);
         if (!room) continue;
-        const mesh = new THREE.Mesh(partitionShape, glass);
-        mesh.scale.set(
-          wall.axis === "x" ? wall.length : 0.1,
-          wall.height,
-          wall.axis === "z" ? wall.length : 0.1,
-        );
-        mesh.position.set(room.x + wall.x, wall.height / 2, room.z + wall.z);
-        layers.building.add(mesh);
+        const group = new THREE.Group();
+        group.position.set(room.x + wall.x, 0, room.z + wall.z);
+        group.rotation.y = -wallAngle(wall);
+        const piece = (x: number, y: number, width: number, h: number, clear = false) => {
+          const mesh = new THREE.Mesh(partitionShape, clear ? glass : solid);
+          mesh.position.set(x, y + h / 2, 0);
+          mesh.scale.set(width, h, 0.1);
+          group.add(mesh);
+        };
+        const { length: l, height: h, kind } = wall;
+        if (kind === "door") {
+          const width = (l - 1) / 2;
+          for (const side of [-1, 1]) piece((side * (l - width)) / 2, 0, width, h);
+          piece(0, 2, 1, h - 2);
+        } else if (kind === "window") {
+          piece(0, 0, l, 0.85);
+          piece(0, 0.85, l, h - 1, true);
+          piece(0, h - 0.15, l, 0.15);
+        } else piece(0, 0, l, h, kind !== "solid");
+        layers.building.add(group);
       }
     }
     parts.forEach(({ model, x, y, z, yaw, scale, layer, id }, i) => {
@@ -412,6 +425,7 @@ export function createMapRenderer(canvas: HTMLCanvasElement) {
       release(pedestal);
       partitionShape.dispose();
       glass.dispose();
+      solid.dispose();
       renderer.dispose();
     },
   };
