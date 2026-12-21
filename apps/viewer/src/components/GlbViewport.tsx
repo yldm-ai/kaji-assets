@@ -460,7 +460,9 @@ export function GlbViewport({ asset, link, edit, onSource, onGame }: GlbViewport
       const { x, z } = modelSize;
       const halfFov = THREE.MathUtils.degToRad(camera.fov / 2);
       // Reserve room for the toolbar and fit the horizontal diagonal on portrait screens.
-      const padding = Math.max(1, (0.78 * height) / Math.max(height - 140, height * 0.5));
+      // Leave space for feet extending beyond the rest pose during a stride.
+      const reserve = motion.current?.clips.some((clip) => clip.game) ? 176 : 140;
+      const padding = Math.max(1, (0.78 * height) / Math.max(height - reserve, height * 0.5));
       const vertical = (modelSize.length() * 0.53 * padding) / Math.sin(halfFov);
       const horizontal =
         (Math.hypot(x, z) * 0.56) / (camera.aspect * Math.tan(halfFov)) + modelSize.length() / 2;
@@ -778,11 +780,11 @@ export function GlbViewport({ asset, link, edit, onSource, onGame }: GlbViewport
         } else {
           const frame = new THREE.Group();
           frame.add(gltf.scene);
-          handleRef.current?.setModel(frame, asset.id);
           const next = new MotionPlayer(asset.id, gltf.scene, gltf.animations, () =>
             handleRef.current?.redraw(),
           );
           motion.current = next;
+          handleRef.current?.setModel(frame, asset.id);
           if (next.clips.length) {
             const saved = previous.current?.id === asset.id ? previous.current.state : undefined;
             if (saved?.clip && next.clips.some((c) => c.id === saved.clip)) {
