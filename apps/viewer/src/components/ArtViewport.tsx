@@ -1,3 +1,4 @@
+import { checkFields, useWebTools } from "../webmcp.ts";
 import { useMessages } from "../i18n.ts";
 import type { AssetEntry } from "@kaji-assets/catalog/types";
 import { Grid2x2, Minus, Plus, Scan } from "lucide-react";
@@ -45,6 +46,37 @@ export function ArtViewport({ asset }: { asset: AssetEntry }) {
     });
   }
 
+  useWebTools(
+    {
+      view_state: () => ({
+        id: asset.id,
+        ready: !!dimensions,
+        failed,
+        dimensions,
+        ...view,
+        checker,
+      }),
+      viewport: (input) => {
+        checkFields(input, ["id", "panX", "panY", "zoom", "checker", "reset", "retry"]);
+        if (input.zoom !== undefined && (input.zoom < 0.25 || input.zoom > 6))
+          throw new Error("Image zoom must be 0.25 to 6");
+        if (input.retry) {
+          setFailed(false);
+          retry((n) => n + 1);
+        }
+        const base = input.reset ? initialView : view;
+        const next = {
+          zoom: input.zoom ?? base.zoom,
+          x: input.panX ?? base.x,
+          y: input.panY ?? base.y,
+        };
+        setView(next);
+        setChecker(input.checker ?? (input.reset ? true : checker));
+        return next;
+      },
+    },
+    asset.id,
+  );
   if (failed)
     return (
       <div className="preview-error" role="alert">

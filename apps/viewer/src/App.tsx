@@ -46,7 +46,7 @@ import { ArtViewport } from "./components/ArtViewport.tsx";
 import type { CameraLink } from "./components/GlbViewport.tsx";
 import { Inspector } from "./components/Inspector.tsx";
 import { Sidebar } from "./components/Sidebar.tsx";
-import { useWebTools, activeToolNames } from "./webmcp.ts";
+import { useWebTools, activeToolNames, checkFields } from "./webmcp.ts";
 import {
   levels,
   locations,
@@ -84,6 +84,37 @@ function TextPreview({ asset }: { asset: AssetEntry }) {
     }
     return offsets;
   }, [text, query]);
+  useWebTools(
+    {
+      view_state: () => ({
+        id: asset.id,
+        ready: text !== null,
+        failed,
+        wrap,
+        query,
+        matches: positions.length,
+        match: positions.length ? index + 1 : null,
+      }),
+      viewport: (input) => {
+        checkFields(input, ["id", "query", "match", "wrap", "reset", "retry"]);
+        const q = input.query ?? (input.reset ? "" : query);
+        if (
+          input.match !== undefined &&
+          (!text || !q || input.match > text.toLowerCase().split(q.toLowerCase()).length - 1)
+        )
+          throw new Error("Match out of range");
+        if (input.retry) {
+          setFailed(false);
+          setAttempt((n) => n + 1);
+        }
+        setQuery(q);
+        setIndex(input.match ? input.match - 1 : q !== query ? 0 : index);
+        setWrap(input.wrap ?? (input.reset ? true : wrap));
+        return { id: asset.id };
+      },
+    },
+    asset.id,
+  );
   const position = positions[index];
   useEffect(() => {
     match.current?.scrollIntoView({ block: "center", inline: "nearest" });
@@ -439,10 +470,119 @@ export function App() {
     setEditing(edit);
     setMissing(false);
   }
+  function swapComparison() {
+    if (!other || !selected) throw new Error("No comparison");
+    if (!filtered.includes(other)) resetFilters();
+    setRuntime(other.category === "runtime");
+    setSelectedId(other.id);
+    setReferenceId(selected.id);
+  }
   useWebTools({
+    inspect: ({ id }) => {
+      const asset = catalog?.assets.find((a) => a.id === id);
+      if (!asset) throw new Error("Unknown asset ID");
+      const { manifest, ...metadata } = asset;
+      return {
+        ...metadata,
+        manifest,
+        integrity: manifest?.registered
+          ? manifest.sha256 === asset.contentHash
+            ? "verified"
+            : "mismatch"
+          : "unregistered",
+        favorite: favorites.includes(asset.id),
+        map: mapForAsset(asset.relativePath),
+      };
+    },
+    library: ({
+      scope,
+      query: term,
+      category: group,
+      sort,
+      layout,
+      favoritesOnly: only,
+      favoriteId,
+      favorite,
+      language: locale,
+      refresh,
+      panel,
+      step: direction,
+    }) => {
+      if (favoriteId !== undefined || favorite !== undefined) {
+        if (
+          !favoriteId ||
+          favorite === undefined ||
+          !catalog?.assets.some((a) => a.id === favoriteId)
+        )
+          throw new Error("Supply a known favoriteId and favorite");
+      }
+      if (
+        direction &&
+        (editing ||
+          map ||
+          term !== undefined ||
+          group ||
+          scope ||
+          only !== undefined ||
+          sort ||
+          favoriteId)
+      )
+        throw new Error("Navigate separately in asset view");
+      if (panel && panel !== "none" && (editing || map))
+        throw new Error("Open asset preview first");
+      if (locale) changeLanguage(locale);
+      if (scope) setRuntime(scope === "runtime");
+      if (group || scope) setCategory(group ?? "all");
+      if (term !== undefined || scope) setQuery(term ?? "");
+      if (only !== undefined) setFavoritesOnly(only);
+      if (sort || layout || favoriteId)
+        setPreferences((prev) => ({
+          ...prev,
+          order: sort ?? prev.order,
+          compact: layout ? layout === "list" : prev.compact,
+          favorites: !favoriteId
+            ? prev.favorites
+            : favorite
+              ? [...new Set([...prev.favorites, favoriteId])]
+              : prev.favorites.filter((id) => id !== favoriteId),
+        }));
+      if (panel) {
+        dialog.current?.close();
+        setDrawer(null);
+        if (panel === "none") setPanels({ library: false, details: false });
+        else if (width < breakpoints[panel]) setDrawer(panel);
+        else setPanels((prev) => ({ ...prev, [panel]: true }));
+      }
+      if (direction) step(direction === "next" ? 1 : -1);
+      if (refresh) return loadCatalog().then(() => ({ refreshed: true }));
+      return { updated: true };
+    },
+    compare: ({ action }) => {
+      if (editing || map || !other) throw new Error("Open two assets first");
+      if (action === "close") setReferenceId(null);
+      else if (action === "swap") swapComparison();
+      else if (!bothModels) throw new Error("Camera linking requires two models");
+      else setLinked(action === "link");
+      return { action };
+    },
     status: () => ({
       loading,
       available: activeToolNames(),
+      language,
+      library: {
+        scope: runtime ? "runtime" : "source",
+        query,
+        category,
+        order,
+        compact,
+        favorites,
+        favoritesOnly,
+        count: filtered.length,
+        visibleIds: filtered.slice(0, 200).map((a) => a.id),
+        panels,
+        drawer,
+      },
+      linked: !!(bothModels && linked),
       error: !!error,
       editing,
       map,
@@ -747,16 +887,7 @@ export function App() {
                               {linked ? <Link2 /> : <Unlink2 />}
                             </button>
                           )}
-                          <button
-                            className="icon"
-                            title={t.swap}
-                            onClick={() => {
-                              if (!filtered.includes(other)) resetFilters();
-                              setRuntime(other.category === "runtime");
-                              setSelectedId(other.id);
-                              setReferenceId(selected.id);
-                            }}
-                          >
+                          <button className="icon" title={t.swap} onClick={swapComparison}>
                             <ArrowLeftRight />
                           </button>
                         </div>

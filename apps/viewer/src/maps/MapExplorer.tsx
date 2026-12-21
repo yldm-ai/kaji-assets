@@ -1,3 +1,4 @@
+import { useWebTools } from "../webmcp.ts";
 import { useEffect, useRef, useState } from "react";
 import {
   PawPrint,
@@ -51,6 +52,18 @@ export default function MapExplorer({
   const district = outside ? room : "";
   const rooms = locations(level);
   const label = (id: string) => m[id as keyof typeof m] ?? id;
+  useWebTools({
+    map_camera: (input) => {
+      if (input.retry) {
+        retry((n) => n + 1);
+        return { retrying: true };
+      }
+      const engine = renderer.current;
+      if (!engine) throw new Error("Map unavailable");
+      if (input.reset) engine.focus(route, view);
+      return { level, room, view, status, ...engine.cameraControl(input) };
+    },
+  });
   const choose = (key: Level) =>
     navigate({ ...route, level: key, room: key === "skyport" ? locations(key)[0].id : "" });
   const roomTitle = outside ? m.districts : m.rooms;

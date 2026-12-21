@@ -1,3 +1,4 @@
+import { checkFields, type MapCameraInput } from "../webmcp.ts";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
@@ -315,6 +316,57 @@ export function createMapRenderer(canvas: HTMLCanvasElement) {
   }
   return {
     show,
+    cameraControl(input: MapCameraInput) {
+      const rad = THREE.MathUtils.degToRad,
+        deg = THREE.MathUtils.radToDeg;
+      const basic = ["reset", "retry", "x", "z"];
+      if (camera === eye) {
+        checkFields(input, [...basic, "y", "yaw", "pitch", "forward", "right"]);
+        if (input.yaw !== undefined) eye.rotation.y = rad(input.yaw);
+        if (input.pitch !== undefined) eye.rotation.x = rad(input.pitch);
+        const p = eye.position;
+        p.set(input.x ?? p.x, input.y ?? p.y, input.z ?? p.z);
+        p.add(
+          new THREE.Vector3(input.right ?? 0, 0, -(input.forward ?? 0)).applyAxisAngle(
+            THREE.Object3D.DEFAULT_UP,
+            eye.rotation.y,
+          ),
+        );
+        p.x = THREE.MathUtils.clamp(p.x, -area.limitX, area.limitX);
+        p.z = THREE.MathUtils.clamp(p.z, -area.limitZ, area.limitZ);
+        render();
+        return { position: p.toArray(), yaw: deg(eye.rotation.y), pitch: deg(eye.rotation.x) };
+      }
+      if (!controls) throw new Error("Camera unavailable");
+      const target = controls.target;
+      const offset = camera.position.clone().sub(target);
+      if (camera === plan) {
+        checkFields(input, [...basic, "zoom"]);
+        plan.zoom = input.zoom ?? plan.zoom;
+        plan.updateProjectionMatrix();
+      } else {
+        checkFields(input, [...basic, "yaw", "pitch", "y", "distance"]);
+        if (input.pitch !== undefined && input.pitch < 2)
+          throw new Error("Orbit pitch must be 2 to 85 degrees");
+        const pose = new THREE.Spherical().setFromVector3(offset);
+        if (input.yaw !== undefined) pose.theta = rad(input.yaw);
+        if (input.pitch !== undefined) pose.phi = rad(90 - input.pitch);
+        pose.radius = input.distance ?? pose.radius;
+        offset.setFromSpherical(pose);
+      }
+      target.set(input.x ?? target.x, input.y ?? target.y, input.z ?? target.z);
+      camera.position.copy(target).add(offset);
+      controls.update();
+      render();
+      return {
+        position: camera.position.toArray(),
+        target: target.toArray(),
+        zoom: camera === plan ? plan.zoom : undefined,
+        yaw: deg(controls.getAzimuthalAngle()),
+        pitch: 90 - deg(controls.getPolarAngle()),
+        distance: controls.getDistance(),
+      };
+    },
     editing: { world, furniture: layers.furniture, camera: () => camera, render },
     focus,
     move,
