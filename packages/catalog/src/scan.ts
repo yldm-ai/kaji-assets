@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+import { createReadStream } from "node:fs";
 import { access, readdir, readFile, stat } from "node:fs/promises";
 import path from "node:path";
 import { readGlbStatsFromFile } from "./glb.ts";
@@ -49,6 +51,12 @@ async function listFiles(dir: string): Promise<string[]> {
 
 function toPosix(rel: string): string {
   return rel.split(path.sep).join("/");
+}
+
+async function hashFile(file: string): Promise<string> {
+  const hash = createHash("sha256");
+  for await (const chunk of createReadStream(file)) hash.update(chunk);
+  return hash.digest("hex");
 }
 
 async function readManifest(repoRoot: string): Promise<SourceManifest | null> {
@@ -104,7 +112,11 @@ export async function scanCatalog(repoRoot: string): Promise<CatalogSnapshot> {
       files.map(async (file): Promise<AssetEntry> => {
         const abs = path.join(absDir, file);
         const rel = toPosix(path.join(dirRel, file));
-        const [info, glb] = await Promise.all([stat(abs), readGlbStatsFromFile(abs)]);
+        const [info, glb, contentHash] = await Promise.all([
+          stat(abs),
+          readGlbStatsFromFile(abs),
+          hashFile(abs),
+        ]);
         const manifestEntry = manifestByFile.get(rel);
         const manifestRecord: ManifestRecord | undefined = manifestEntry
           ? {
@@ -125,6 +137,7 @@ export async function scanCatalog(repoRoot: string): Promise<CatalogSnapshot> {
           relativePath: rel,
           bytes: info.size,
           modifiedAt: info.mtime.toISOString(),
+          contentHash,
           manifest: manifestRecord,
           glb,
         };
@@ -142,7 +155,7 @@ export async function scanCatalog(repoRoot: string): Promise<CatalogSnapshot> {
       files.map(async (file): Promise<AssetEntry> => {
         const abs = path.join(absDir, file);
         const rel = toPosix(path.join(dirRel, file));
-        const info = await stat(abs);
+        const [info, contentHash] = await Promise.all([stat(abs), hashFile(abs)]);
         const manifestEntry = manifestByFile.get(rel);
         return {
           id: rel,
@@ -152,7 +165,8 @@ export async function scanCatalog(repoRoot: string): Promise<CatalogSnapshot> {
           relativePath: rel,
           bytes: info.size,
           modifiedAt: info.mtime.toISOString(),
-          manifest: manifestEntry,
+          contentHash,
+          manifest: manifestEntry ?? { key: path.parse(file).name, registered: false },
         };
       }),
     );

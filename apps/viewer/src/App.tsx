@@ -1,6 +1,11 @@
-import type { CatalogSnapshot } from "@kaji-assets/catalog/types";
+import type { AssetEntry, CatalogSnapshot } from "@kaji-assets/catalog/types";
 import {
+  ArrowLeftRight,
   Boxes,
+  Check,
+  Columns2,
+  Link2,
+  Unlink2,
   ChevronLeft,
   ChevronRight,
   Download,
@@ -12,16 +17,74 @@ import {
   X,
 } from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { type Language, languages, messages, MessagesContext, useLanguage } from "./i18n.ts";
+import {
+  type Language,
+  languages,
+  messages,
+  MessagesContext,
+  useLanguage,
+  useMessages,
+} from "./i18n.ts";
 import { assetUrl, fetchCatalog } from "./api.ts";
-import { type CategoryFilter, filterAssets, selectionIndex } from "./library.ts";
+import {
+  type CategoryFilter,
+  type SortOrder,
+  comparisonFor,
+  filterAssets,
+  readView,
+  selectionIndex,
+  sortAssets,
+  viewHash,
+} from "./library.ts";
 import { ArtViewport } from "./components/ArtViewport.tsx";
+import type { CameraLink } from "./components/GlbViewport.tsx";
 import { Inspector } from "./components/Inspector.tsx";
 import { Sidebar } from "./components/Sidebar.tsx";
 
 const GlbViewport = lazy(() =>
   import("./components/GlbViewport.tsx").then((mod) => ({ default: mod.GlbViewport })),
 );
+
+function Preview({ asset, link }: { asset: AssetEntry; link?: CameraLink }) {
+  const { initializing } = useMessages();
+  return (
+    <div className="preview">
+      {asset.kind === "glb" ? (
+        <Suspense fallback={<span>{initializing}</span>}>
+          <GlbViewport asset={asset} link={link} />
+        </Suspense>
+      ) : (
+        <ArtViewport key={asset.id} asset={asset} />
+      )}
+    </div>
+  );
+}
+
+function ShareLink({ hash }: { hash: string }) {
+  const t = useMessages();
+  const [result, setResult] = useState<"copied" | "copyFailed" | null>(null);
+  useEffect(() => {
+    if (!result) return;
+    const timer = setTimeout(() => setResult(null), 2000);
+    return () => clearTimeout(timer);
+  }, [result]);
+  async function copy() {
+    const url = new URL(window.location.href);
+    url.hash = hash;
+    try {
+      await navigator.clipboard.writeText(url.href);
+      setResult("copied");
+    } catch {
+      setResult("copyFailed");
+    }
+  }
+  return (
+    <button className="icon share" title={t.share} onClick={() => void copy()}>
+      {result === "copied" ? <Check /> : <Link2 />}
+      {result && <span role="status">{t[result]}</span>}
+    </button>
+  );
+}
 
 type Panel = "library" | "details";
 const breakpoints = { library: 800, details: 1120 };
@@ -35,7 +98,10 @@ export function App() {
   const [compact, setCompact] = useState(false);
   const [category, setCategory] = useState<CategoryFilter>("all");
   const [query, setQuery] = useState("");
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [order, setOrder] = useState<SortOrder>("catalog");
+  const [selectedId, setSelectedId] = useState(() => readView(window.location.hash).asset);
+  const [referenceId, setReferenceId] = useState(() => readView(window.location.hash).compare);
+  const [missing, setMissing] = useState(false);
   const [width, setWidth] = useState(window.innerWidth);
   const [panels, setPanels] = useState({ library: true, details: true });
   const [drawer, setDrawer] = useState<Panel | null>(null);
@@ -59,23 +125,55 @@ export function App() {
     const controller = new AbortController();
     void loadCatalog(controller.signal);
     const resize = () => setWidth(window.innerWidth);
+    const openLink = () => {
+      const view = readView(window.location.hash);
+      setCategory("all");
+      setQuery("");
+      setSelectedId(view.asset);
+      setReferenceId(view.compare);
+      setMissing(false);
+    };
+    window.addEventListener("hashchange", openLink);
     window.addEventListener("resize", resize);
     return () => {
       controller.abort();
       window.removeEventListener("resize", resize);
+      window.removeEventListener("hashchange", openLink);
     };
   }, [loadCatalog]);
 
   const filtered = useMemo(
-    () => filterAssets(catalog?.assets ?? [], category, query),
-    [catalog, category, query],
+    () => sortAssets(filterAssets(catalog?.assets ?? [], category, query), order),
+    [catalog, category, query, order],
   );
   const index = selectionIndex(filtered, selectedId);
   const selected = filtered[index];
   const activeId = selected?.id;
+  const reference = catalog?.assets.find((item) => item.id === referenceId);
+  const other =
+    reference &&
+    selected &&
+    (reference.id === activeId ? comparisonFor(selected, catalog?.assets ?? []) : reference);
+  const [linked, setLinked] = useState(true);
+  const bothModels = selected?.kind === "glb" && other?.kind === "glb";
+  const link = useMemo<CameraLink | undefined>(
+    () => (bothModels && linked ? { listeners: new Set() } : undefined),
+    [bothModels, linked],
+  );
+  const hash = activeId ? viewHash(activeId, other?.id) : "";
   useEffect(() => {
-    if (activeId) setSelectedId(activeId);
-  }, [activeId]);
+    if (!catalog) return;
+    if (
+      (selectedId && !catalog.assets.some((item) => item.id === selectedId)) ||
+      (referenceId && !reference)
+    ) {
+      setMissing(true);
+    }
+    if (activeId && activeId !== selectedId) setSelectedId(activeId);
+    if (activeId && referenceId && other?.id !== referenceId) setReferenceId(other?.id ?? null);
+    if (hash && window.location.hash !== hash)
+      window.history.replaceState(window.history.state, "", hash);
+  }, [activeId, catalog, hash, selectedId, referenceId, reference, other]);
   const filename = selected?.relativePath.split("/").pop();
   const step = useCallback(
     (delta: number) => {
@@ -140,6 +238,8 @@ export function App() {
       query={query}
       loading={loading}
       search={search}
+      order={order}
+      setOrder={setOrder}
       compact={compact}
       setCompact={setCompact}
       onSelect={(entry) => {
@@ -218,7 +318,15 @@ export function App() {
         <div className="workarea">
           {visible("library") && library}
           <main>
-            <div className="stage">
+            {missing && (
+              <div className="missing" role="alert">
+                {t.linkUnavailable}
+                <button className="icon" title={t.dismiss} onClick={() => setMissing(false)}>
+                  <X />
+                </button>
+              </div>
+            )}
+            <div className={other ? "stage comparing" : "stage"}>
               {error !== null ? (
                 <div className="empty" role="alert">
                   {t.loadFailed}
@@ -241,16 +349,89 @@ export function App() {
                     </>
                   )}
                 </div>
-              ) : selected.kind === "glb" ? (
-                <Suspense fallback={<span>{t.initializing}</span>}>
-                  <GlbViewport asset={selected} />
-                </Suspense>
               ) : (
-                <ArtViewport key={selected.id} asset={selected} />
+                <>
+                  <section className="pane">
+                    {other && (
+                      <div className="pane-bar">
+                        <b>A</b>
+                        <span className="truncate" title={selected.relativePath}>
+                          {filename}
+                        </span>
+                        {bothModels && (
+                          <button
+                            className="icon link-camera"
+                            title={linked ? t.unlink : t.link}
+                            aria-pressed={linked}
+                            onClick={() => setLinked(!linked)}
+                          >
+                            {linked ? <Link2 /> : <Unlink2 />}
+                          </button>
+                        )}
+                        <button
+                          className="icon"
+                          title={t.swap}
+                          onClick={() => {
+                            if (!filtered.includes(other)) resetFilters();
+                            setSelectedId(other.id);
+                            setReferenceId(selected.id);
+                          }}
+                        >
+                          <ArrowLeftRight />
+                        </button>
+                      </div>
+                    )}
+                    <Preview asset={selected} link={link} />
+                  </section>
+                  {other && (
+                    <section className="pane">
+                      <div className="pane-bar">
+                        <b>B</b>
+                        <select
+                          aria-label={t.reference}
+                          title={other.relativePath}
+                          value={other.id}
+                          onChange={(e) => setReferenceId(e.target.value)}
+                        >
+                          {catalog?.assets
+                            .filter((item) => item.id !== selected.id)
+                            .map((item) => (
+                              <option key={item.id} value={item.id}>
+                                {t[item.category]} · {item.relativePath.split("/").pop()}
+                              </option>
+                            ))}
+                        </select>
+                        <button
+                          className="icon"
+                          title={t.stopCompare}
+                          onClick={() => setReferenceId(null)}
+                        >
+                          <X />
+                        </button>
+                      </div>
+                      <Preview asset={other} link={link} />
+                    </section>
+                  )}
+                </>
               )}
             </div>
             {selected && (
               <footer className="navigation">
+                <button
+                  className="compare"
+                  title={t.compare}
+                  aria-pressed={!!other}
+                  disabled={!catalog || catalog.assets.length < 2}
+                  onClick={() =>
+                    setReferenceId(
+                      other ? null : (comparisonFor(selected, catalog?.assets ?? [])?.id ?? null),
+                    )
+                  }
+                >
+                  <Columns2 />
+                  {t.compare}
+                </button>
+                <ShareLink key={hash} hash={hash} />
                 <span className="gestures">
                   <Mouse />
                   {selected.kind === "glb" ? t.orbit : t.pan}

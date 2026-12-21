@@ -161,11 +161,25 @@ function setWireframe(root: THREE.Object3D, enabled: boolean): void {
   });
 }
 
+interface CameraPose {
+  offset: THREE.Vector3;
+  pan: THREE.Vector3;
+  view: CameraPreset | "custom";
+}
+
+export interface CameraLink {
+  driver?: OrbitControls;
+  pose?: CameraPose;
+  listeners: Set<(pose: CameraPose) => void>;
+}
+
 interface GlbViewportProps {
+  link?: CameraLink;
   asset: AssetEntry;
 }
 
 interface SceneHandle {
+  connect: (link: CameraLink) => () => void;
   applyPreset: (preset: CameraPreset) => void;
   setModel: (root: THREE.Object3D, id: string) => void;
   clearModel: () => void;
@@ -176,7 +190,7 @@ interface SceneHandle {
   setBackdrop: (mode: BackdropMode) => void;
 }
 
-export function GlbViewport({ asset }: GlbViewportProps) {
+export function GlbViewport({ asset, link }: GlbViewportProps) {
   const t = useMessages();
   const hostRef = useRef<HTMLDivElement>(null);
   const handleRef = useRef<SceneHandle | null>(null);
@@ -306,7 +320,37 @@ export function GlbViewport({ asset }: GlbViewportProps) {
       },
     });
 
+    let pair: CameraLink | undefined;
+    let orientation: CameraPose["view"] = "iso";
+
+    // Express pan and distance relative to each model's framing, independent of world units.
+    const publish = () => {
+      if (!pair || pair.driver !== controls || !modelGroup.children.length) return;
+      pair.pose = {
+        offset: camera.position.clone().sub(controls.target).divideScalar(fitDistance),
+        pan: controls.target.clone().sub(targetCenter).divideScalar(fitDistance),
+        view: orientation,
+      };
+      for (const receive of pair.listeners) if (receive !== follow) receive(pair.pose);
+    };
+
+    const follow = (pose: CameraPose) => {
+      if (!modelGroup.children.length) return;
+      if (controls.autoRotate) {
+        controls.autoRotate = false;
+        setAutoRotate(false);
+      }
+      if (orientation !== pose.view) setView(pose.view);
+      orientation = pose.view;
+      controls.target.copy(targetCenter).addScaledVector(pose.pan, fitDistance);
+      camera.position.copy(controls.target).addScaledVector(pose.offset, fitDistance);
+      controls.update();
+      scheduler.request(2);
+    };
+
     const onControlStart = () => {
+      if (pair) pair.driver = controls;
+      orientation = "custom";
       setView("custom");
       scheduler.setInteracting(true);
     };
@@ -314,6 +358,7 @@ export function GlbViewport({ asset }: GlbViewportProps) {
       scheduler.setInteracting(false);
     };
     const onControlChange = () => {
+      publish();
       scheduler.request(4);
     };
     const onVisibilityChange = () => {
@@ -329,12 +374,17 @@ export function GlbViewport({ asset }: GlbViewportProps) {
     document.addEventListener("visibilitychange", onVisibilityChange);
 
     const applyPreset = (preset: CameraPreset) => {
+      if (pair) pair.driver = controls;
+      orientation = preset;
       setView(preset);
       const [dx, dy, dz] = PRESET_DIRS[preset];
       const dir = new THREE.Vector3(dx, dy, dz).normalize();
       camera.position.copy(targetCenter).addScaledVector(dir, fitDistance);
       controls.target.copy(targetCenter);
+      controls.autoRotate = false;
+      setAutoRotate(false);
       controls.update();
+      publish();
       scheduler.request(4);
     };
 
@@ -361,12 +411,27 @@ export function GlbViewport({ asset }: GlbViewportProps) {
       modelGroup.add(root);
       setWireframe(modelGroup, wireframeRef.current);
       // Switching between preview and source must preserve the inspected angle and zoom.
-      if (displayedId !== id) applyPreset("iso");
+      if (displayedId !== id && pair?.pose) follow(pair.pose);
+      else if (displayedId !== id) applyPreset("iso");
       else scheduler.request(2);
       displayedId = id;
     };
 
     handleRef.current = {
+      connect: (link) => {
+        pair = link;
+        link.listeners.add(follow);
+        if (link.pose) follow(link.pose);
+        else if (modelGroup.children.length) {
+          link.driver = controls;
+          publish();
+        }
+        return () => {
+          link.listeners.delete(follow);
+          if (link.driver === controls) link.driver = undefined;
+          pair = undefined;
+        };
+      },
       applyPreset,
       setModel,
       clearModel,
@@ -383,6 +448,10 @@ export function GlbViewport({ asset }: GlbViewportProps) {
         scheduler.request(2);
       },
       setAutoRotate: (enabled) => {
+        if (enabled) {
+          orientation = "custom";
+          if (pair) pair.driver = controls;
+        }
         controls.autoRotate = enabled;
         scheduler.setContinuous(enabled && !document.hidden);
         scheduler.request(4);
@@ -430,6 +499,10 @@ export function GlbViewport({ asset }: GlbViewportProps) {
       container.replaceChildren();
     };
   }, []);
+
+  useEffect(() => {
+    if (link) return handleRef.current?.connect(link);
+  }, [link]);
 
   // Load & parse only the selected model, aborting any previous download immediately.
   useEffect(() => {

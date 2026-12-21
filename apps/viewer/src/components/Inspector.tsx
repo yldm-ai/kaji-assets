@@ -14,7 +14,7 @@ import {
 } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { formatBytes, formatNumber } from "../api.ts";
-import { displayName } from "../library.ts";
+import { displayName, manifestStatus } from "../library.ts";
 
 function Section({
   title,
@@ -70,7 +70,8 @@ export function Inspector({ asset }: { asset?: AssetEntry }) {
   const t = useMessages();
   if (!asset) return null;
   const { manifest, glb } = asset;
-  const registered = manifest?.registered && manifest.sizeMatches !== false;
+  const status = manifestStatus(asset);
+  const matches = status === "verified" || status === "registered";
   return (
     <aside className="details-panel">
       <div className="panel-heading">
@@ -93,13 +94,18 @@ export function Inspector({ asset }: { asset?: AssetEntry }) {
               <>
                 <dt title={manifest.key}>{t.manifest}</dt>
                 <dd title={manifest.key}>
-                  {registered ? <CheckCircle2 className="text-success" /> : <ShieldAlert />}
-                  {registered ? t.registered : manifest.registered ? t.mismatch : t.unregistered}
+                  {matches ? <CheckCircle2 className="text-success" /> : <ShieldAlert />}
+                  {t[status]}
                 </dd>
               </>
             )}
           </dl>
-          {manifest?.sha256 && <CopyValue value={manifest.sha256} label={t.copyHash} />}
+          {manifest?.sha256 && (
+            <CopyValue value={manifest.sha256} label={matches ? t.copyHash : t.expected} />
+          )}
+          {asset.contentHash && !matches && (
+            <CopyValue value={asset.contentHash} label={t.actual} />
+          )}
         </section>
         {glb && (
           <>

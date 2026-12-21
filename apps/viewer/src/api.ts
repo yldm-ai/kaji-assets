@@ -18,12 +18,17 @@ export async function fetchCatalog(signal?: AbortSignal): Promise<CatalogSnapsho
   return (await response.json()) as CatalogSnapshot;
 }
 
-export function assetUrl(entry: AssetEntry): string {
+function fileUrl(entry: AssetEntry, folder: "files" | "preview") {
   const encoded = entry.relativePath
     .split("/")
     .map((segment) => encodeURIComponent(segment))
     .join("/");
-  return isStaticCatalog ? withBase(`files/${encoded}`) : `/assets/${encoded}`;
+  const path = isStaticCatalog ? withBase(`${folder}/${encoded}`) : `/assets/${encoded}`;
+  return entry.contentHash ? path + "?v=" + entry.contentHash : path;
+}
+
+export function assetUrl(entry: AssetEntry): string {
+  return fileUrl(entry, "files");
 }
 
 export function hasPreviewVariant(entry: AssetEntry): boolean {
@@ -31,14 +36,7 @@ export function hasPreviewVariant(entry: AssetEntry): boolean {
 }
 
 export function previewAssetUrl(entry: AssetEntry): string {
-  if (!hasPreviewVariant(entry)) {
-    return assetUrl(entry);
-  }
-  const encoded = entry.relativePath
-    .split("/")
-    .map((segment) => encodeURIComponent(segment))
-    .join("/");
-  return withBase(`preview/${encoded}`);
+  return fileUrl(entry, hasPreviewVariant(entry) ? "preview" : "files");
 }
 
 export function formatBytes(bytes: number): string {

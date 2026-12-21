@@ -57,6 +57,8 @@ export interface AssetEntry {
   bytes: number;
   previewBytes?: number;
   modifiedAt: string;
+  /** SHA-256 of the scanned file. The manifest digest is the expected value. */
+  contentHash?: string;
   manifest?: ManifestRecord;
   glb?: GlbStats;
 }
