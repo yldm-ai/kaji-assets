@@ -1,3 +1,4 @@
+import { kenStride, walkingArm } from "./kenStride.ts";
 import { bindSource } from "./sourceRig.ts";
 import {
   AnimationClip,
@@ -33,10 +34,26 @@ export type Playback = {
 type Sample = { duration: number; tracks: Record<string, number[]> };
 const samples: Record<string, Sample> = bank.clips;
 
-function gameClip(key: GameAction, skirt: boolean, root: Object3D, unit: number) {
+function gameClip(
+  key: GameAction,
+  skirt: boolean,
+  root: Object3D,
+  source: ReturnType<typeof bindSource>,
+) {
   const sample = (skirt && samples[key + "_skirt"]) || samples[key];
-  const tracks = [];
+  const unit = source?.unit ?? 1;
+  const stride = source?.model === "ken" && (key === "walk" || key === "run");
+  const tracks = stride
+    ? kenStride(
+        root,
+        source.reference,
+        key === "run",
+        sample.duration,
+        sample.tracks.height.map((v) => (v * unit) / source.reference),
+      )
+    : [];
   for (const [name, values] of Object.entries(sample.tracks)) {
+    if (stride && /^(leg|boot|shoe)[LR]$/.test(name)) continue;
     const height = name === "height";
     if (!height && !root.getObjectByName(name)) continue;
     const count = values.length / (height ? 1 : 4);
@@ -51,7 +68,11 @@ function gameClip(key: GameAction, skirt: boolean, root: Object3D, unit: number)
             times,
             values.map((v) => v * unit),
           )
-        : new QuaternionKeyframeTrack(name + ".quaternion", times, values),
+        : new QuaternionKeyframeTrack(
+            name + ".quaternion",
+            times,
+            stride && name === "armL" ? walkingArm(values) : values,
+          ),
     );
   }
   return new AnimationClip(key, sample.duration, tracks);
@@ -75,12 +96,7 @@ export function motionLibrary(
     ? actions.map((key) => ({
         id: key,
         game: key,
-        clip: gameClip(
-          key,
-          bank.skirts.includes(model) || source?.model === "ken",
-          root,
-          source?.unit ?? 1,
-        ),
+        clip: gameClip(key, bank.skirts.includes(model) || source?.model === "ken", root, source),
       }))
     : [];
   return [
