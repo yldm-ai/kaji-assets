@@ -87,7 +87,6 @@ def generate(models):
     ]
     steps = [
         ("cast", [*batch, "chibi.py", "--", LIBRARY / "cast", models]),
-        ("uniforms", [*batch, "cast.py", "--", "--uniforms"]),
         ("floor plans", [sys.executable, "build.py", "--layout"]),
         (
             "world, illustrations and furniture",

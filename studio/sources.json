@@ -106,6 +106,26 @@
       "file": "vending-ai.glb",
       "bytes": 5763644,
       "sha256": "7b8f7cdd6e8e8aa16a34c819b6002d5bc78896b88ce1b5c75106ae2a00face72"
+    },
+    "award": {
+      "file": "award-ai.glb",
+      "bytes": 12600616,
+      "sha256": "e6a2525002806726af429997aa8b541744694943616bc8c5dcaf6bd7428a6f22"
+    },
+    "easel": {
+      "file": "easel-ai.glb",
+      "bytes": 10104916,
+      "sha256": "5326b574e4910080abdfcefb3e4559e7427e620861abb76a01722147b232b91d"
+    },
+    "kiosk": {
+      "file": "kiosk-ai.glb",
+      "bytes": 9179524,
+      "sha256": "aece5182051d75b07d2c15d116fa25d7dc7f4dcf94c73665d99663d394e9075b"
+    },
+    "camera": {
+      "file": "camera-ai.glb",
+      "bytes": 10138640,
+      "sha256": "00e998675bf711500c7bad94a1810c919dfcfe58be8948fa0da8f82cd574c7a3"
     }
   },
   "artwork": {

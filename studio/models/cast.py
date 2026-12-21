@@ -4,7 +4,6 @@ import json
 import math
 import random
 import sys
-import tempfile
 from pathlib import Path
 
 import bpy
@@ -649,75 +648,7 @@ def rigged(name):
     return bool(json.loads(data[20 : 20 + length]).get("skins"))
 
 
-def tailor(name, staging, *, detail):
-    # The uniforms are rigid articulated GLBs. Parent the metalwork to each moving joint, leaving the expression mesh and wardrobe switches independent.
-    asset = "uniform_" + name
-    bpy.ops.import_scene.gltf(filepath=str(staging / (asset + ".glb")))
-    jewel = cast[name][4]
-    rolled = name in ("maker", "scout")
-
-    def trim(joint):
-        tag = "tailoring_" + joint
-        if previous := bpy.data.objects.get(tag):
-            bpy.data.objects.remove(previous, do_unlink=True)
-        piece = Piece(tag)
-        piece.obj.parent = bpy.data.objects[joint]
-        return piece
-
-    for side, tag in ((-1, "L"), (1, "R")):
-        if detail:
-            # A braided service patch follows the upper arm, independent of the wrist and alternate jackets.
-            arm = trim("arm" + tag)
-            for level, radius, color in ((-.092, .063, gold), (-.105, .062, jewel)):
-                arm.rings(color, [(side * .021, level + dy, 0, radius, radius + .007) for dy in (-.003, .003)], 40)
-            arm.gem(gold, side * .076, -.044, .009, .009, .041, .032, 12)
-            arm.gem(ink, side * .081, -.044, .009, .009, .035, .026, 12)
-            arm.gem(jewel, side * .088, -.044, .009, .006, .023, .015, 8)
-        cuff = trim("cuff" + tag)
-        y, z, w, d = (-.064, .016, .063, .066) if rolled else (-.192, .044, .045, .051)
-        cuff.rings("c6a373", [(0, y + dy, z - dy * .20, w, d) for dy in (-.003, .003)], 32)
-        for j in range(2):
-            cuff.gem(gold, side * w, y + .013 + j * .017, z - j * .005, .005, .006, .006, 10)
-        if detail and side == -1:
-            # A cabochon watch with four applied indices, viewed from the outside of the wrist.
-            for radius, offset, color in ((.028, .002, gold), (.023, .006, ink), (.007, .011, jewel)):
-                cuff.gem(color, side * (w + offset), y, z, .007, radius, radius, 16)
-            for i in range(4):
-                a = i * math.pi / 2
-                cuff.gem(gleam, side * (w + .010), y + .018 * math.cos(a), z + .018 * math.sin(a), .002, .002, .002)
-        foot = trim("shoe" + tag)
-        foot.rings("92867b", [(0, h, .056, .0635, .1365) for h in (-.074, -.071)], 40)
-        if detail:
-            for i in range(32):
-                a = i * math.tau / 32
-                foot.seam("d1b18a", [(.062 * math.sin(t), -.058, .057 + .134 * math.cos(t)) for t in (a, a + .115)], .0011)
-        for j in range(3):
-            foot.gem("c6a373", side * .031, -.012 + j * .007, .138 - j * .016, .004, .004, .004, 8)
-
-    # An enamel compass rose and a fine double chain on the primary jacket.
-    pin = trim("dressPin")
-    x = bpy.data.objects["armR"].location.x * .65
-    pin.gem(gold, x, 1.35, .107, .025, .034, .012, 8)
-    pin.gem(ink, x, 1.35, .115, .019, .026, .009, 8)
-    pin.gem(jewel, x, 1.35, .122, .011, .017, .006, 6)
-    for depth in (.029, .043):
-        pin.seam(gold, [(x + .039 * t, 1.333 - .012 * t - depth * math.sin(t * math.pi), .107 - .029 * t) for t in (i / 12 for i in range(13))], .0018)
-    pin.gem(gold, x + .039, 1.321, .078, .006, .006, .005)
-    save(asset, out if detail else staging)
-
-
 bpy.ops.wm.read_factory_settings(use_empty=True)
-if "--uniforms" in sys.argv:
-    import uniforms
-
-    # Preserve the original GLB round trips so the exported joint transforms, normals and mesh names stay byte-identical.
-    with tempfile.TemporaryDirectory() as folder:
-        staging = Path(folder)
-        for name in cast:
-            uniforms.build(name, staging)
-            tailor(name, staging, detail=False)
-            tailor(name, staging, detail=True)
-    sys.exit(0)
 
 for name in cast:
     if rigged(name):

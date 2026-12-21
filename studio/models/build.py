@@ -594,6 +594,9 @@ def _num(v):
     return "0" if v == 0 else repr(v).removesuffix(".0")
 
 
+_EXHIBITS = ("award", "easel", "kiosk", "camera")
+
+
 def _write_scene_props():
     # Resolve each shared model once, preserving placement order and the IDs used by stations.go.
     names = sorted({row[0] for props in _scene_props.values() for row in props})
@@ -602,16 +605,20 @@ def _write_scene_props():
         if not args or not Path(args[0]).is_dir():
             sys.exit("usage: python3 build.py --office --furniture <assets directory>")
         staging = root / "furniture"
-        subprocess.run([blender, "--background", "--factory-startup", "--python-exit-code", "1", "--python", str(out / "props_ai.py"), "--", str(Path(args[0]).resolve()), str(staging), *names], check=True)
-        for name in names:
-            doc, blob = _glb_read(staging / (name + ".glb"))
-            for i, material in enumerate(doc["materials"]):
-                if material["name"] in ("screen", "lamp"):
-                    doc["materials"][i] = _gltf_material(material["name"])
-            _glb_write(out / f"prop_{name}.glb", doc, blob)
+        subprocess.run([blender, "--background", "--factory-startup", "--python-exit-code", "1", "--python", str(out / "props_ai.py"), "--", str(Path(args[0]).resolve()), str(staging), *names, *_EXHIBITS], check=True)
+        for prefix, group_names in (("prop_", names), ("exhibit_", _EXHIBITS)):
+            for name in group_names:
+                doc, blob = _glb_read(staging / (name + ".glb"))
+                for i, material in enumerate(doc["materials"]):
+                    if material["name"] in ("screen", "lamp"):
+                        doc["materials"][i] = _gltf_material(material["name"])
+                _glb_write(out / f"{prefix}{name}.glb", doc, blob)
     for name in names:
         if not (out / f"prop_{name}.glb").is_file():
             sys.exit(f"Missing prop_{name}.glb. Rebuild with --office --furniture <assets directory>.")
+    for name in _EXHIBITS:
+        if not (out / f"exhibit_{name}.glb").is_file():
+            sys.exit(f"Missing exhibit_{name}.glb. Rebuild with --office --furniture <assets directory>.")
     path = out.parent / "office.scene.yaml"
     lines = [l for l in path.read_text().splitlines() if not l.lstrip().startswith("- {id: prop_")]
     for model, props in _scene_props.items():

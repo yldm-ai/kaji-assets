@@ -41,6 +41,10 @@ PIECES = {
     "round_table": {"roughness": 0.6},
     "arcade": {"roughness": 0.6},
     "vending": {"roughness": 0.5, "double": True},
+    "award": {"roughness": 0.45, "turn": -math.pi / 2},
+    "easel": {"roughness": 0.72, "turn": math.radians(-68.5), "angle": 18, "double": True},
+    "kiosk": {"roughness": 0.5, "turn": -math.pi / 2},
+    "camera": {"roughness": 0.55},
 }
 
 # output -> (piece, w, d, h, options). The variants are the sizes build.py places: the dual and lobby screens of desk_station() and _lobby_room(), the lounge's 2.2 m sofa, the beanbag colours and the lift left of x 0, whose call panel is mirrored to -X.
@@ -66,6 +70,10 @@ OUTPUTS = {
     "round_table": ("round_table", 2.04, 2.04, 0.72, {}),
     "arcade": ("arcade", 0.6, 0.73, 1.6, {}),
     "vending": ("vending", 0.9, 0.44, 1.85, {}),
+    "award": ("award", 0.43, 0.37, 1.04, {}),
+    "easel": ("easel", 0.64, 0.60, 1.60, {}),
+    "kiosk": ("kiosk", 0.56, 0.64, 1.50, dict(kiosk_screen=True)),
+    "camera": ("camera", 0.60, 0.68, 1.60, {}),
 }
 
 
@@ -160,6 +168,13 @@ def marquee_faces(col, c, n, lo, hi):
     return (n[:, 2] > 0.5) & (t > 0.86) & (t < 0.975) & (np.abs(c[:, 0] - (lo[0] + hi[0]) / 2) < 0.4 * (hi[0] - lo[0])) & (mx - mn < 0.12) & (mx > 0.3)
 
 
+def ring_light_faces(col, c, lo, hi):
+    """The camera's circular studio ring light diffuser in the upper third of the rig."""
+    r, g, b = col[:, 0], col[:, 1], col[:, 2]
+    t = (c[:, 1] - lo[1]) / (hi[1] - lo[1])
+    return (t > 0.65) & (r > 0.65) & (g > 0.55) & (b > 0.40)
+
+
 def split_glow(ob, img, piece):
     """Move the glowing faces to plain materials named after build.py's screen and lamp."""
     col, c, n = face_data(ob, img)
@@ -170,6 +185,8 @@ def split_glow(ob, img, piece):
     elif piece == "arcade":
         masks["screen"] = glass_faces(col, c, n, lo, hi, (0.55, 0.86))
         masks["lamp"] = marquee_faces(col, c, n, lo, hi)
+    elif piece == "camera":
+        masks["lamp"] = ring_light_faces(col, c, lo, hi)
     me = ob.data
     for name, mask in masks.items():
         mat = bpy.data.materials.new(name)
@@ -281,6 +298,8 @@ def place(src, out, w, d, h, opts):
         keep_faces(me, 0)
     if opts.get("strip"):
         parts.append(strip(ob, w, h))
+    if opts.get("kiosk_screen"):
+        parts.append(kiosk_screen(ob))
     for o in parts[1:]:
         recentre(o)
     for o in parts:
@@ -397,6 +416,27 @@ def fittings(body, piece, w, h):
                 panel(enamel if j == 0 else dark, .315+.045*(i-1), -.231, .734+.049*(j-1.5), .034, .012, .032)
         for i in range(6):
             panel(gold, .315, -.221, .102+i*.027, .148, .008, .008)
+    elif piece == "award":
+        for sx in (-1, 1):
+            for sz in (.13, .20):
+                mount(sx * .065, sz, gold, .011, .011, .005, round_head=True)
+        for i in range(6):
+            mount(0, .042, gold, .014, .014, .005, round_head=True, angle=math.tau * i / 6)
+    elif piece == "easel":
+        for x in (-.14, 0, .14):
+            mount(x, 1.38, gold, .016, .016, .006, round_head=True)
+        for sx in (-1, 1):
+            mount(sx * .18, .72, gold, .018, .014, .006, round_head=True)
+    elif piece == "kiosk":
+        for sx in (-1, 1):
+            mount(sx * .16, .055, gold, .016, .016, .005, round_head=True)
+        for i in range(-1, 2):
+            mount(i * .045, .76, gold if i == 0 else enamel, .014, .014, .005, round_head=True)
+    elif piece == "camera":
+        for sx in (-1, 1):
+            mount(sx * .055, .96, gold, .014, .014, .005, round_head=True)
+        for i in range(3):
+            mount(0, .68, gold, .016, .016, .006, round_head=True, angle=math.tau * i / 3)
     else:
         raise ValueError(f"missing hardware for {piece}")
 
@@ -447,6 +487,42 @@ def strip(body, w, h):
     mat = bpy.data.materials.get("screen") or bpy.data.materials.new("screen")
     me.materials.append(mat)
     ob = bpy.data.objects.new("strip", me)
+    bpy.context.scene.collection.objects.link(ob)
+    return ob
+
+
+def kiosk_screen(body):
+    """Inset a clean rectangular screen quad flush on the kiosk's tilted glass plane so finishSurfaces projects the live demo inside the brass-trimmed bezel without covering the corner filigree."""
+    me = body.data
+    tree = BVHTree.FromPolygons([tuple(v.co) for v in me.vertices], [tuple(p.vertices) for p in me.polygons])
+    # Sample the tilted front display face to seat the quad 2 mm proud of the glass along its outward normal.
+    samples = []
+    for gx in (-0.12, 0.0, 0.12):
+        for gz in (0.86, 1.12, 1.38):
+            loc, norm, _, _ = tree.ray_cast(Vector((gx, -2.0, gz)), Vector((0, 1, 0)))
+            if loc is not None and norm.y < -0.5:
+                samples.append((loc.y, loc.z, norm))
+    ys = np.array([s[0] for s in samples])
+    zs = np.array([s[1] for s in samples])
+    a, b = np.polyfit(zs, ys, 1)
+    n = sum((s[2] for s in samples), Vector()).normalized()
+    x0, x1 = -0.200, 0.200
+    z0, z1 = 0.812, 1.428
+    corners = [
+        Vector((x0, a * z0 + b, z0)) + n * 0.002,
+        Vector((x1, a * z0 + b, z0)) + n * 0.002,
+        Vector((x1, a * z1 + b, z1)) + n * 0.002,
+        Vector((x0, a * z1 + b, z1)) + n * 0.002,
+    ]
+    bm = bmesh.new()
+    verts = [bm.verts.new(c) for c in corners]
+    bm.faces.new(verts)
+    screen_me = bpy.data.meshes.new("screen")
+    bm.to_mesh(screen_me)
+    bm.free()
+    mat = bpy.data.materials.get("screen") or bpy.data.materials.new("screen")
+    screen_me.materials.append(mat)
+    ob = bpy.data.objects.new("screen", screen_me)
     bpy.context.scene.collection.objects.link(ob)
     return ob
 
