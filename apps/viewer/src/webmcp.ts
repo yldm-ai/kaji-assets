@@ -121,6 +121,35 @@ const idList = {
   uniqueItems: true,
 } as const;
 const definitions = {
+  image: tool("image", "Read active raster image size and readiness.", {}, [], true),
+  edit_image: tool(
+    "edit_image",
+    "Edit the active image. Crop or resize using width and height in pixels. For brush or erase, provide points as a JSON string of alternating x,y coordinates, optional size and #RRGGBB color.",
+    {
+      id: str,
+      action: choice(["brush", "erase", "crop", "resize"]),
+      x: numberField(0, 8192, true),
+      y: numberField(0, 8192, true),
+      width: numberField(1, 8192, true),
+      height: numberField(1, 8192, true),
+      size: numberField(1, 512),
+      color: str,
+      points: str,
+    },
+    ["id", "action"],
+  ),
+  create: tool(
+    "create",
+    "Create a persistent local .glb cube, blank .png, .json, .yaml, .txt or .md. Width and height apply to PNG.",
+    { name: str, width: numberField(1, 4096, true), height: numberField(1, 4096, true) },
+    ["name"],
+  ),
+  versions: tool(
+    "versions",
+    "List, save or restore local asset versions. Restore with key after leaving edit mode. The current version is saved first.",
+    { id: str, action: choice(["list", "save", "restore"]), key: str },
+    ["id", "action"],
+  ),
   import_scene: tool(
     "import_scene",
     "Restore a layout-edits.json, placements.json or viewer-exported office.scene.yaml JSON document into the matching open editor. Provide the exact draft ID and JSON text. Undo is available.",
@@ -129,7 +158,7 @@ const definitions = {
   ),
   import_assets: tool(
     "import_assets",
-    "Import an embedded GLB, image, text document or ZIP into this tab. Provide a file name and raw base64 without a data URL prefix. Returns local IDs.",
+    "Import an embedded GLB, image, text document or ZIP into browser storage. Provide a file name and raw base64 without a data URL prefix. Returns local IDs.",
     { name: str, data: str },
     ["name", "data"],
   ),

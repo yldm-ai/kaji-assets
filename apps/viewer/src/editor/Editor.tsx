@@ -1,3 +1,4 @@
+import { ImageEditor } from "./ImageEditor.tsx";
 import { LayoutEditor } from "./LayoutEditor.tsx";
 import { validateText } from "./validate.ts";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -444,6 +445,7 @@ export default function Editor({
       <OfficeEditor map={map} onLayout={onLayout} onClose={onClose} />
     );
   if (!asset) return null;
+  if (asset.kind === "image") return <ImageEditor asset={asset} onClose={onClose} />;
   return asset.kind === "text" ? (
     <FileEditor asset={asset} onClose={onClose} />
   ) : (

@@ -1,3 +1,4 @@
+import { loadImage, paint, encodeRaster, type RasterOp } from "./editor/raster.ts";
 import type { AssetEntry } from "@kaji-assets/catalog/types";
 import { embeddedGlb } from "./embeddedGlb.ts";
 import { assetUrl } from "./api.ts";
@@ -86,6 +87,10 @@ export async function readImports(files: File[]) {
 }
 export async function assetBytes(asset: AssetEntry, edited: boolean, signal?: AbortSignal) {
   const draft = edited ? savedDraft(draftKey(asset)) : undefined;
+  if (asset.kind === "image" && draft !== undefined) {
+    const canvas = paint(await loadImage(asset), draft as RasterOp[]);
+    return new Uint8Array(await (await encodeRaster(asset, canvas)).arrayBuffer());
+  }
   if (asset.kind === "text" && typeof draft === "string") {
     if (validateText(asset.relativePath, draft)) throw new Error("Invalid draft: " + asset.id);
     return encode(draft);
