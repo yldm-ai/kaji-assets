@@ -57,9 +57,9 @@ for (const key of ["office", "research", "engineering", "creative", "publishing"
   const layout = JSON.parse(await readFile(path.join(models, key + ".layout.json"), "utf8"));
   floors[key] = {
     bounds: layout.bounds,
-    rooms: layout.rooms.map(({ id, center, inside }) => {
+    rooms: layout.rooms.map(({ id, center, inside, half }) => {
       if (!office[id]) throw new Error("Missing room: " + id);
-      return { id, x: center[0], z: center[1], insideX: inside[0], insideZ: inside[1] };
+      return { id, x: center[0], z: center[1], half, insideX: inside[0], insideZ: inside[1] };
     }),
   };
 }

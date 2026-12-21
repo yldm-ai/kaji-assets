@@ -2,6 +2,7 @@ import { describe, expect, it } from "vite-plus/test";
 import { resolveLanguage } from "./i18n.ts";
 import {
   displayName,
+  readPreferences,
   manifestStatus,
   modelThumbnailKey,
   filterAssets,
@@ -27,6 +28,20 @@ const assets = (
 ).map((asset) => ({ ...asset, bytes: 1, modifiedAt: "" }) as const);
 
 describe("asset library", () => {
+  it("ignores invalid library preferences and preserves favorite paths", () => {
+    expect(readPreferences("bad json")).toEqual(readPreferences(null));
+    expect(
+      readPreferences('{"compact":"true","order":"oops","favorites":[null,"a","a",42]}'),
+    ).toEqual({ compact: false, order: "catalog", favorites: ["a"] });
+    expect(
+      readPreferences('{"compact":true,"order":"size","favorites":["runtime/studio/x.glb"]}'),
+    ).toEqual({ compact: true, order: "size", favorites: ["runtime/studio/x.glb"] });
+  });
+  it("searches displayed names, normalized filenames and favorite ids together", () => {
+    expect(filterAssets(assets, "all", "ｒｏｕｎｄ table")).toEqual([assets[2]]);
+    expect(filterAssets(assets, "all", "CEO", ["b"])).toEqual([assets[1]]);
+    expect(filterAssets(assets, "all", "", [])).toEqual([]);
+  });
   it("matches category, filename and display words together", () => {
     expect(filterAssets(assets, "all", " CEO  moon ")).toEqual([assets[0]]);
     expect(filterAssets(assets, "art", "ceo")).toEqual([assets[1]]);

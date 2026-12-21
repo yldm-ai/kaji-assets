@@ -44,7 +44,7 @@ self.addEventListener("fetch", (event) => {
     event.respondWith(
       caches.open(CACHE_NAME).then(async (cache) => {
         const cached = await cache.match(request);
-        if (cached) return cached;
+        if (cached && request.cache !== "reload") return cached;
         const response = await fetch(request);
         if (response.ok) {
           void cache.put(request, response.clone());

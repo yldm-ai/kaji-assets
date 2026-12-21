@@ -12,7 +12,38 @@ export type Level = (typeof levels)[number];
 export type View = "overview" | "plan" | "walk";
 export const companies = ["game", "software", "agency", "content"] as const;
 export type Company = (typeof companies)[number];
-export type MapRoute = { level: Level; room: string; company?: Company };
+export type MapRoute = {
+  level: Level;
+  room: string;
+  company?: Company;
+  view?: View;
+  furniture?: boolean;
+  actors?: boolean;
+  pet?: boolean;
+  effects?: boolean;
+};
+
+export function layoutLevel(path: string) {
+  return levels.find(
+    (level): level is Exclude<Level, "skyport"> =>
+      level !== "skyport" && path === `runtime/studio/models/${level}.layout.json`,
+  );
+}
+
+export function mapForAsset(path: string): MapRoute | undefined {
+  const level = layoutLevel(path);
+  if (level) return { level, room: "", view: "plan" };
+  if (path === "runtime/studio/office.scene.yaml") return { level: "office", room: "" };
+  const officeRoom = scene.floors.office.rooms.find(
+    ({ id }) => path === `runtime/studio/models/office_${id}.glb`,
+  );
+  if (officeRoom) return { level: "office", room: officeRoom.id };
+  const district = scene.districts.find(
+    ({ model }) => path === `runtime/studio/models/${model}.glb`,
+  );
+  if (district) return { level: "skyport", room: district.id };
+}
+
 export const locations = (level: Level) =>
   level === "skyport" ? scene.districts : scene.floors[level].rooms;
 
@@ -24,14 +55,28 @@ export function readMap(hash: string): MapRoute | null {
     locations(level).find(({ id }) => id === params.get("room"))?.id ??
     (level === "skyport" ? scene.districts[0].id : "");
   const company = companies.find((key) => key === params.get("company"));
-  return company && company !== "game" ? { level, room, company } : { level, room };
+  const route: MapRoute = { level, room };
+  if (company && company !== "game") route.company = company;
+  const view = params.get("view");
+  if (view === "plan" || view === "walk") route.view = view;
+  const hidden = params.get("hide")?.split(",");
+  for (const key of ["furniture", "actors", "pet"] as const)
+    if (hidden?.includes(key)) route[key] = false;
+  if (params.get("effects") === "1") route.effects = true;
+  return route;
 }
-export function mapHash({ level, room, company }: MapRoute) {
+
+export function mapHash(route: MapRoute) {
+  const { level, room, company, view, effects } = route;
+  const hidden = (["furniture", "actors", "pet"] as const).filter((key) => route[key] === false);
   return (
     "#map=" +
     level +
     (room ? "&room=" + room : "") +
-    (company && company !== "game" ? "&company=" + company : "")
+    (company && company !== "game" ? "&company=" + company : "") +
+    (view && view !== "overview" ? "&view=" + view : "") +
+    (hidden.length ? "&hide=" + hidden.join(",") : "") +
+    (effects ? "&effects=1" : "")
   );
 }
 

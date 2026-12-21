@@ -38,12 +38,19 @@ export function displayName(name: string) {
     : name.replace(/[-_]/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
-export function filterAssets(assets: AssetEntry[], category: CategoryFilter, query: string) {
-  const terms = query.trim().toLowerCase().split(/\s+/);
+export function filterAssets(
+  assets: AssetEntry[],
+  category: CategoryFilter,
+  query: string,
+  favorites?: readonly string[],
+) {
+  const terms = query.normalize("NFKC").trim().toLowerCase().split(/\s+/);
   return assets.filter((asset) => {
+    if (favorites && !favorites.includes(asset.id)) return false;
     if (category !== "all" && groupFor(asset) !== category) return false;
     const text = [
       asset.name,
+      displayName(asset.name),
       asset.category,
       asset.relativePath,
       asset.kind,
@@ -52,6 +59,7 @@ export function filterAssets(assets: AssetEntry[], category: CategoryFilter, que
       ...Object.values(messages).map((labels) => labels[asset.category]),
     ]
       .join(" ")
+      .normalize("NFKC")
       .toLowerCase();
     return terms.every((term) => text.includes(term));
   });
@@ -65,7 +73,24 @@ export function selectionIndex(assets: AssetEntry[], selectedId: string | null) 
   );
 }
 
-export type SortOrder = "catalog" | "name" | "size" | "triangles" | "modified";
+const orders = ["catalog", "name", "size", "triangles", "modified"] as const;
+export type SortOrder = (typeof orders)[number];
+
+export function readPreferences(raw: string | null) {
+  let saved: { compact?: unknown; order?: unknown; favorites?: unknown } | null = null;
+  try {
+    if (raw) saved = JSON.parse(raw);
+  } catch {
+    // Recover from damaged browser storage.
+  }
+  return {
+    compact: saved?.compact === true,
+    order: orders.find((value) => value === saved?.order) ?? "catalog",
+    favorites: Array.isArray(saved?.favorites)
+      ? [...new Set(saved.favorites.filter((id): id is string => typeof id === "string" && !!id))]
+      : [],
+  };
+}
 
 export function sortAssets(assets: AssetEntry[], order: SortOrder): AssetEntry[] {
   if (order === "catalog") return assets;

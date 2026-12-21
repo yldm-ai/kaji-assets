@@ -43,11 +43,7 @@ export default function MapExplorer({
   const m = t.map;
   const canvas = useRef<HTMLCanvasElement>(null);
   const renderer = useRef<ReturnType<typeof createMapRenderer> | null>(null);
-  const [view, setView] = useState<View>("overview");
-  const [furniture, setFurniture] = useState(true);
-  const [pet, setPet] = useState(true);
-  const [effects, setEffects] = useState(false);
-  const [actors, setActors] = useState(true);
+  const { view = "overview", furniture = true, pet = true, effects = false, actors = true } = route;
   const [status, setStatus] = useState<"loading" | "ready" | "failed">("loading");
   const [attempt, retry] = useState(0);
   const { level, room, company = "game" } = route;
@@ -174,7 +170,11 @@ export default function MapExplorer({
             {(Object.keys(modes) as View[]).map((key) => {
               const Icon = modes[key];
               return (
-                <button key={key} aria-pressed={view === key} onClick={() => setView(key)}>
+                <button
+                  key={key}
+                  aria-pressed={view === key}
+                  onClick={() => navigate({ ...route, view: key })}
+                >
                   <Icon />
                   {m[key]}
                 </button>
@@ -189,23 +189,35 @@ export default function MapExplorer({
               <button
                 title={m.furniture}
                 aria-pressed={furniture}
-                onClick={() => setFurniture(!furniture)}
+                onClick={() => navigate({ ...route, furniture: !furniture })}
               >
                 <Armchair />
                 <span>{m.furniture}</span>
               </button>
             )}
-            <button title={t.pet} aria-pressed={pet} onClick={() => setPet(!pet)}>
+            <button
+              title={t.pet}
+              aria-pressed={pet}
+              onClick={() => navigate({ ...route, pet: !pet })}
+            >
               <PawPrint />
               <span>{t.pet}</span>
             </button>
             {outside && (
-              <button title={t.effects} aria-pressed={effects} onClick={() => setEffects(!effects)}>
+              <button
+                title={t.effects}
+                aria-pressed={effects}
+                onClick={() => navigate({ ...route, effects: !effects })}
+              >
                 <Sparkles />
                 <span>{t.effects}</span>
               </button>
             )}
-            <button title={t.cast} aria-pressed={actors} onClick={() => setActors(!actors)}>
+            <button
+              title={t.cast}
+              aria-pressed={actors}
+              onClick={() => navigate({ ...route, actors: !actors })}
+            >
               <Users />
               <span>{t.cast}</span>
             </button>
