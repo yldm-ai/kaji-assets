@@ -128,7 +128,15 @@ def apply_viewer_edits(ui, library=LIBRARY):
         if item["level"] == "office":
             offices["room_" + item["id"]].update(x=item["x"], posZ=item["z"])
     if placements.exists():
-        for key, props in json.loads(placements.read_text()).items():
+        grouped = {key: [] for key in offices if key.startswith("room_") or key == "office_floor"}
+        for item in json.loads(placements.read_text()):
+            key = "office_floor" if item["room"] == "floor" else "room_" + item["room"]
+            grouped[key].append({
+                "id": item["id"], "model": "models/" + item["model"] + ".glb",
+                "x": item["x"], "y": item["y"], "posZ": item["z"], "rotY": item["yaw"],
+                "scaleX": item["scale"], "scaleY": item["scale"], "scaleZ": item["scale"],
+            })
+        for key, props in grouped.items():
             obj = offices[key]
             obj["children"] = props + [child for child in obj.get("children") or [] if not child["id"].startswith("prop_")]
     for wall in edits["walls"]:
@@ -137,7 +145,7 @@ def apply_viewer_edits(ui, library=LIBRARY):
     path.write_text(json.dumps(scene, indent=2) + "\n")
 
 
-def export_runtime(ui, output):
+def export_runtime(ui, output, library=LIBRARY):
     # Kaji embeds the portrait sheets, gallery prints and logo directly. Blossoms are only inputs to Blender.
     files = [
         *ui.glob("motion/art/*.png"),
@@ -150,6 +158,9 @@ def export_runtime(ui, output):
     for source in files:
         target = output / source.relative_to(ui)
         target.parent.mkdir(parents=True, exist_ok=True)
+        override = library / "overrides" / source.relative_to(ui)
+        if source.suffix in (".glb", ".png", ".jpg") and override.is_file():
+            source = override
         shutil.copyfile(source, target)
     models = sum(p.suffix == ".glb" for p in files)
     print(

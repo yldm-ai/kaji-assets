@@ -6,7 +6,7 @@ function record(value: unknown): value is Record<string, unknown> {
 }
 export function validateText(name: string, text: string): Problem | undefined {
   if (!text.trim()) return "invalidFile";
-  if (name.endsWith(".json")) {
+  if (name.toLowerCase().endsWith(".json")) {
     try {
       JSON.parse(text);
     } catch {
@@ -23,8 +23,9 @@ export function validateText(name: string, text: string): Problem | undefined {
   } catch {
     return "invalidYaml";
   }
+  if (!/\.(cad|scene)\.yaml$/i.test(name)) return;
   if (!record(value) || !Number.isInteger(value.version)) return "invalidScene";
-  if (name.endsWith(".cad.yaml")) {
+  if (name.toLowerCase().endsWith(".cad.yaml")) {
     if (
       !Array.isArray(value.parts) ||
       !value.parts.length ||
@@ -33,7 +34,7 @@ export function validateText(name: string, text: string): Problem | undefined {
     )
       return "invalidScene";
   }
-  if (name.endsWith(".scene.yaml")) {
+  if (name.toLowerCase().endsWith(".scene.yaml")) {
     const ids = new Set<string>();
     const valid = (obj: unknown, depth = 0): boolean => {
       if (!record(obj) || depth > 64 || typeof obj.id !== "string" || !obj.id || ids.has(obj.id))

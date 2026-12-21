@@ -33,10 +33,11 @@ class ViewerEdits(unittest.TestCase):
             self.assertAlmostEqual(graph["nodes"][graph["doors"]["design"]][0], .5 + room["doorway"][0])
             path = ui / "studio/office.scene.yaml"
             shutil.copyfile(rebuild.ROOT / "runtime/studio/office.scene.yaml", path)
-            (models / "placements.json").write_text(json.dumps({"room_design": [{"id": "prop_design_80", "model": "models/prop_plant.glb"}]}))
+            (models / "placements.json").write_text(json.dumps([{"room": "design", "id": "prop_design_80", "model": "prop_plant", "x": 1, "y": 0, "z": 0, "scale": 1.5, "yaw": 0.2}]))
             rebuild.apply_viewer_edits(ui, ui / "studio")
             scene = json.loads(path.read_text())
             objects = {obj["id"]: obj for layer in scene["layers"] for obj in layer["objects"]}
             self.assertEqual(objects["product"]["posZ"], -4)
             self.assertEqual(objects["room_design"]["x"], .5)
+            self.assertEqual(objects["room_design"]["children"][0]["scaleX"], 1.5)
             self.assertEqual([o["id"] for o in objects["room_design"]["children"]], ["prop_design_80", "lamp_design", "wall_7"])

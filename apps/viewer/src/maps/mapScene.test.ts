@@ -152,6 +152,7 @@ describe("map navigation", () => {
 });
 
 it("uses draft placements for rooms, props and Skyport without mutating the source", () => {
+  const before = assemble("skyport", "product").find((p) => p.model === "product");
   const layout = moveRoom(initialLayout, "office", "design", 0.5, -10.2);
   expect(validLayout(layout)).toBe(true);
   expect(validLayout(moveRoom(layout, "office", "design", -10, -10.2))).toBe(false);
@@ -164,5 +165,5 @@ it("uses draft placements for rooms, props and Skyport without mutating the sour
   expect(
     assemble("skyport", "product", "game", undefined, campus).find((p) => p.model === "product"),
   ).toMatchObject({ x: 2, y: 1, z: -4, scale: 0.9, yaw: 1 });
-  expect(assemble("skyport", "product").find((p) => p.model === "product")?.x).toBe(0);
+  expect(assemble("skyport", "product").find((p) => p.model === "product")).toEqual(before);
 });

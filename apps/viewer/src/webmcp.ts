@@ -121,6 +121,25 @@ const idList = {
   uniqueItems: true,
 } as const;
 const definitions = {
+  import_scene: tool(
+    "import_scene",
+    "Restore a layout-edits.json, placements.json or viewer-exported office.scene.yaml JSON document into the matching open editor. Provide the exact draft ID and JSON text. Undo is available.",
+    { draftId: str, text: str },
+    ["draftId", "text"],
+  ),
+  import_assets: tool(
+    "import_assets",
+    "Import an embedded GLB, image, text document or ZIP into this tab. Provide a file name and raw base64 without a data URL prefix. Returns local IDs.",
+    { name: str, data: str },
+    ["name", "data"],
+  ),
+  export_batch: tool(
+    "export_batch",
+    "Download a ZIP of asset IDs. Saved drafts are used by default. Set scenes to include saved layout and furniture edits, even with no IDs.",
+    { ids: idList, edited: flag, scenes: flag },
+    [],
+  ),
+  download: tool("download", "Download the original file for one asset ID.", { id: str }, ["id"]),
   inspect: tool(
     "inspect",
     "Get file metadata, integrity, mesh statistics, material summaries, node names, skeleton counts and bounds by ID.",

@@ -1486,3 +1486,110 @@ dialog .panel-heading {
     width: 36px;
   }
 }
+
+dialog.transfer[open] {
+  inset: 0;
+  margin: auto;
+  width: min(92vw, 560px);
+  height: min(90dvh, 650px);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 20px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  box-shadow: 0 18px 70px #0009;
+  font-size: 13px;
+}
+.transfer header,
+.transfer label,
+.transfer-input,
+.transfer-options,
+.transfer-filter,
+.transfer button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.transfer header {
+  justify-content: space-between;
+  font-size: 17px;
+  font-weight: 600;
+}
+.transfer small {
+  color: var(--muted);
+  font-size: 12px;
+}
+.transfer button:not(.icon),
+.transfer-filter input {
+  padding: 0 12px;
+  background: var(--raised);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  height: 38px;
+  white-space: nowrap;
+  justify-content: center;
+}
+.transfer-filter input {
+  flex: 1;
+  min-width: 0;
+  background: var(--canvas);
+}
+.transfer-list {
+  flex: 1;
+  min-height: 50px;
+  overflow: auto;
+  border-block: 1px solid var(--line);
+  padding: 6px 0;
+  color: var(--muted);
+}
+.transfer-list label {
+  padding: 8px;
+  border-radius: 6px;
+}
+.transfer-list span {
+  text-align: left;
+}
+.transfer input {
+  accent-color: var(--accent);
+}
+.transfer label {
+  cursor: pointer;
+  min-width: 0;
+}
+.transfer-options {
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
+.transfer label:hover,
+.transfer [aria-pressed="true"] {
+  background: var(--raised);
+  color: white;
+}
+.transfer label:has(:checked) {
+  color: var(--color-ink);
+}
+.transfer button.transfer-save {
+  background: var(--color-primary);
+  color: white;
+  min-height: 38px;
+}
+.transfer button:disabled {
+  opacity: 0.5;
+}
+.transfer button:enabled:hover {
+  border-color: var(--color-primary-hover);
+}
+.transfer [role="alert"] {
+  color: #ff9b91;
+}
+@media (max-width: 480px), (max-height: 500px) {
+  dialog.transfer[open] {
+    gap: 8px;
+    padding: 12px;
+    overflow: auto;
+  }
+  .transfer-filter {
+    gap: 4px;
+  }
+}

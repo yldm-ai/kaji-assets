@@ -5,6 +5,7 @@ import type { AssetEntry } from "@kaji-assets/catalog/types";
 import { Box, Palette, FileText } from "lucide-react";
 import { useWebTools, transformPatch } from "../webmcp.ts";
 import { displayName } from "../library.ts";
+import { draftKey } from "../drafts.ts";
 import { assetUrl } from "../api.ts";
 import { GlbViewport } from "../components/GlbViewport.tsx";
 import { useMessages } from "../i18n.ts";
@@ -25,9 +26,6 @@ import "./editor.css";
 interface AssetProps {
   asset: AssetEntry;
   onClose: () => void;
-}
-function draftKey(asset: AssetEntry) {
-  return asset.id + "." + (asset.contentHash ?? asset.modifiedAt);
 }
 
 function ModelEditor({ asset, onClose }: AssetProps) {

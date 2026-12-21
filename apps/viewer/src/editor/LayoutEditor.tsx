@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from "react";
 import { Grid2x2, Orbit, RotateCcw, Trash2, Plus } from "lucide-react";
 import { createMapRenderer } from "../maps/mapRenderer.ts";
 import { levels, locations, type MapRoute } from "../maps/mapScene.ts";
-import scene from "../maps/scene.json";
+import { layoutDraft } from "../drafts.ts";
 import { useMessages } from "../i18n.ts";
 import { useWebTools, checkFields, transformPatch, type LayoutInput } from "../webmcp.ts";
 import { EditorBar, TransformControls, Slider, useDraft } from "./Controls.tsx";
@@ -31,11 +31,7 @@ export function LayoutEditor({
   const room = map.room || locations(level)[0].id;
   const view = map.view === "plan" ? "plan" : "overview";
   const sky = level === "skyport";
-  const { current, change, controls } = useDraft<Layout>(
-    "layout." + scene.revision + "." + scene.officeRevision,
-    initialLayout,
-    validLayout,
-  );
+  const { current, change, controls } = useDraft<Layout>(layoutDraft, initialLayout, validLayout);
   const rooms = sky ? [] : roomCenters(current, level);
   const center = rooms.find((r) => r.id === room);
   const walls = current.walls.filter((w) => w.room === room);
@@ -183,6 +179,11 @@ export function LayoutEditor({
       <EditorBar
         title={title}
         filename="layout-edits.json"
+        importFile={(data) => {
+          if (!validLayout(data as Layout)) throw new Error("Invalid layout");
+          change(data as Layout);
+          setInvalid(false);
+        }}
         onClose={onClose}
         controls={controls}
         exportFile={() =>

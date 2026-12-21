@@ -1,5 +1,5 @@
 import type { BatchInput } from "../webmcp.ts";
-import source from "./office.json";
+import source from "./office.json" with { type: "json" };
 import { validTransform, type Transform } from "./model.ts";
 
 export type Furniture = Transform & { id: string; room: string; model: string };
@@ -19,18 +19,31 @@ const rooms: Room[] = source.layers.find((l) => l.name === "office")!.objects;
 const roomName = (room: Room) =>
   room.id === "office_floor" ? "floor" : room.id.slice("room_".length);
 const generated = (child: Child) => child.id.startsWith("prop_") && !!child.model;
-export const initialOffice: Furniture[] = rooms.flatMap((room) =>
-  (room.children ?? []).filter(generated).map((p) => ({
-    room: roomName(room),
-    id: p.id,
-    model: p.model!.slice("models/".length, -4),
-    x: p.x ?? 0,
-    y: p.y ?? 0,
-    z: p.posZ ?? 0,
-    yaw: p.rotY ?? 0,
-    scale: p.scaleX ?? 1,
-  })),
-);
+function placements(rooms: Room[]): Furniture[] {
+  return rooms.flatMap((room) =>
+    (room.children ?? []).filter(generated).map((p) => ({
+      room: roomName(room),
+      id: p.id,
+      model: p.model!.slice("models/".length, -4),
+      x: p.x ?? 0,
+      y: p.y ?? 0,
+      z: p.posZ ?? 0,
+      yaw: p.rotY ?? 0,
+      scale: p.scaleX ?? 1,
+    })),
+  );
+}
+export const initialOffice = placements(rooms);
+
+export function readOffice(input: unknown) {
+  if (Array.isArray(input) && validOffice(input)) return input as Furniture[];
+  const doc = input as typeof source;
+  const objects = doc?.layers?.find((l) => l.name === "office")?.objects;
+  if (!objects) throw new Error("Missing office layer");
+  const items = placements(objects);
+  if (!validOffice(items)) throw new Error("Invalid or locked furniture");
+  return items;
+}
 
 export function isLocked(p: Furniture) {
   return (
@@ -45,7 +58,9 @@ const originalById = new Map(initialOffice.map((p) => [p.id, p]));
 export const propModels = [
   ...new Set(initialOffice.filter((p) => !isLocked(p)).map((p) => p.model)),
 ].sort();
-export const roomIds = [...new Set(initialOffice.map((p) => p.room))];
+export const roomIds = rooms
+  .filter((r) => r.id === "office_floor" || r.id.startsWith("room_"))
+  .map(roomName);
 export function validOffice(items: Furniture[]) {
   if (!Array.isArray(items) || items.length > 1000) return false;
   const ids = new Set<string>();
@@ -75,7 +90,7 @@ export function exportOffice(items: Furniture[]) {
   const output = structuredClone(source);
   const objects: Room[] = output.layers.find((l) => l.name === "office")!.objects;
   for (const room of objects) {
-    if (!room.children) continue;
+    if (!room.children && !roomIds.includes(roomName(room))) continue;
     const props = items
       .filter((p) => p.room === roomName(room))
       .map((p) => ({
@@ -89,7 +104,7 @@ export function exportOffice(items: Furniture[]) {
         scaleY: p.scale,
         scaleZ: p.scale,
       }));
-    room.children = [...props, ...room.children.filter((p) => !generated(p))];
+    room.children = [...props, ...(room.children ?? []).filter((p) => !generated(p))];
   }
   // JSON is a YAML subset accepted by Kaji's sceneformat parser.
   return JSON.stringify(output, null, 2) + "\n";

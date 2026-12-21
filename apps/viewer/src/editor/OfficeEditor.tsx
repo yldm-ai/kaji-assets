@@ -1,3 +1,4 @@
+import { officeDraft } from "../drafts.ts";
 import { useEffect, useRef, useState } from "react";
 import { Armchair, Copy, Grid2x2, Lock, Orbit, Plus, RotateCcw, Trash2 } from "lucide-react";
 import { useMessages } from "../i18n.ts";
@@ -10,6 +11,7 @@ import {
   batchFurniture,
   initialOffice,
   exportOffice,
+  readOffice,
   isLocked,
   propModels,
   roomIds,
@@ -36,11 +38,7 @@ export function OfficeEditor({
   const m = t.editor;
   const name = (model: string) =>
     m.props[model as keyof typeof m.props] ?? displayName(model.replace(/^prop_/, ""));
-  const { current, change, controls } = useDraft(
-    "office." + scene.officeRevision,
-    initialOffice,
-    validOffice,
-  );
+  const { current, change, controls } = useDraft(officeDraft, initialOffice, validOffice);
   const [level, setLevel] = useState<Floor>(map.level === "skyport" ? "office" : map.level);
   const [room, setRoom] = useState(map.room || "floor");
   const [id, select] = useState(() => firstIn(current, room)?.id ?? "");
@@ -247,6 +245,11 @@ export function OfficeEditor({
       <EditorBar
         title={m.officeTitle}
         filename="office.scene.yaml"
+        importFile={(data) => {
+          const items = readOffice(data);
+          change(items);
+          select(firstIn(items, room)?.id ?? "");
+        }}
         onClose={onClose}
         controls={controls}
         exportFile={() => new Blob([exportOffice(current)], { type: "application/yaml" })}
@@ -459,7 +462,7 @@ export function OfficeEditor({
                   className="icon"
                   disabled={!ids.length || ids.length + current.length > 1000}
                   title={m.duplicate}
-                  onClick={() => batch({ ids, action: "duplicate", dx: 0, dz: 0 })}
+                  onClick={() => batch({ ids, action: "duplicate" })}
                 >
                   <Copy />
                 </button>

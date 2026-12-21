@@ -1,11 +1,21 @@
-import { ArrowLeft, Download, Undo2, Redo2, RotateCcw, HardDrive, Check } from "lucide-react";
-import { useEffect, useState } from "react";
+import { storageKey } from "../drafts.ts";
+import {
+  Upload,
+  ArrowLeft,
+  Download,
+  Undo2,
+  Redo2,
+  RotateCcw,
+  HardDrive,
+  Check,
+} from "lucide-react";
+import { useEffect, useState, useRef } from "react";
 import { useMessages } from "../i18n.ts";
 import { useWebTools } from "../webmcp.ts";
 import type { Transform } from "./model.ts";
 
 export function useDraft<T>(id: string, initial: T, valid: (value: T) => boolean) {
-  const key = "kaji.editor.1." + id;
+  const key = storageKey(id);
   const [saved, setSaved] = useState(true);
   const [history, set] = useState(() => {
     let current = initial;
@@ -98,23 +108,42 @@ export function EditorBar({
   onClose,
   controls,
   exportFile,
+  importFile,
   disabled = false,
 }: {
   title: string;
   filename: string;
   onClose: () => void;
   controls: ReturnType<typeof useDraft>["controls"];
+  importFile?: (data: unknown) => void;
   exportFile: () => Promise<Blob> | Blob;
   disabled?: boolean;
 }) {
   const t = useMessages().editor;
-  const [state, setState] = useState<"idle" | "busy" | "failed" | "done">("idle");
+  const [state, setState] = useState<"idle" | "busy" | "failed" | "done" | "invalid">("idle");
   useEffect(() => {
     if (state === "done") {
       const id = setTimeout(() => setState("idle"), 1600);
       return () => clearTimeout(id);
     }
   }, [state]);
+  const fileInput = useRef<HTMLInputElement>(null);
+  function restore(text: string) {
+    if (!importFile || text.length > 4 * 1024 * 1024) throw new Error("Invalid map input");
+    importFile(JSON.parse(text));
+    setState("idle");
+    return { draftId: controls.draftId, restored: true };
+  }
+  useWebTools(
+    importFile
+      ? {
+          import_scene: ({ draftId, text }) => {
+            if (draftId !== controls.draftId) throw new Error("Check the active draft ID");
+            return restore(text!);
+          },
+        }
+      : {},
+  );
   async function download(signal?: AbortSignal) {
     setState("busy");
     try {
@@ -183,6 +212,34 @@ export function EditorBar({
         </span>
       )}
       <div className="edit-actions">
+        {importFile && (
+          <>
+            <input
+              hidden
+              ref={fileInput}
+              type="file"
+              accept=".json,.yaml"
+              onChange={async (e) => {
+                const file = e.currentTarget.files?.[0];
+                e.currentTarget.value = "";
+                if (!file) return;
+                try {
+                  if (file.size > 4 * 1024 * 1024) throw new Error();
+                  restore(await file.text());
+                } catch {
+                  setState("invalid");
+                }
+              }}
+            />
+            <button
+              title={t.importFiles}
+              className="icon"
+              onClick={() => fileInput.current?.click()}
+            >
+              <Upload />
+            </button>
+          </>
+        )}
         <button
           className="icon"
           title={t.undo}
@@ -217,6 +274,7 @@ export function EditorBar({
           {t.export}
         </button>
       </div>
+      {state === "invalid" && <span role="alert">{t.invalidFile}</span>}
       {state === "failed" && <span role="alert">{t.failed}</span>}
     </header>
   );

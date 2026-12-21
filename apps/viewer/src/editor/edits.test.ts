@@ -4,11 +4,25 @@ import { readFileSync } from "node:fs";
 import { WebIO } from "@gltf-transform/core";
 import { ALL_EXTENSIONS } from "@gltf-transform/extensions";
 import { initialModel, writeModel } from "./model.ts";
-import { batchFurniture, initialOffice, exportOffice, isLocked, validOffice } from "./office.ts";
+import {
+  readOffice,
+  batchFurniture,
+  initialOffice,
+  exportOffice,
+  isLocked,
+  validOffice,
+} from "./office.ts";
 import scene from "../maps/scene.json";
 
 describe("office editing", () => {
+  it("restores map exports and refuses changes to game-linked seats", () => {
+    const data = JSON.parse(exportOffice(initialOffice));
+    expect(readOffice(data)).toEqual(initialOffice);
+    expect(() => readOffice(initialOffice.filter((p) => !isLocked(p)))).toThrow();
+    expect(() => readOffice({ layers: [] })).toThrow();
+  });
   it("moves sets across rooms atomically, including regenerated IDs", () => {
+    const before = structuredClone(initialOffice);
     const group = initialOffice.filter((p) => !isLocked(p) && p.room !== "design").slice(0, 2);
     const ids = group.map((i) => i.id);
     const next = batchFurniture(initialOffice, { ids, action: "update", room: "design", dx: 0.4 });
@@ -22,10 +36,12 @@ describe("office editing", () => {
     expect(() =>
       batchFurniture(initialOffice, { ids, room: "unknown", action: "update" }),
     ).toThrow();
-    expect(initialOffice).toHaveLength(117);
+    expect(initialOffice).toEqual(before);
   });
   it("matches the baked map and keeps game-linked placements", () => {
-    expect(initialOffice).toHaveLength(117);
+    expect(initialOffice).toHaveLength(
+      Object.values(scene.office).reduce((sum, r) => sum + r.props.length, 0),
+    );
     expect(validOffice(initialOffice)).toBe(true);
     for (const [room, data] of Object.entries(scene.office)) {
       expect(
@@ -40,8 +56,18 @@ describe("office editing", () => {
     expect(validOffice(initialOffice.map((p) => ({ ...p, model: "../bad" })))).toBe(false);
   });
   it("preserves the other layers and local transforms through edits", () => {
-    const source = initialOffice.find((p) => p.id === "prop_design_4")!;
-    const copy = { ...source, id: "prop_design_101", x: -1.2, y: 1, scale: 1.4, yaw: Math.PI / 2 };
+    const source = initialOffice.find((p) => !isLocked(p))!;
+    const copy = {
+      ...source,
+      room: "design",
+      id:
+        "prop_design_" +
+        (1 + Math.max(...initialOffice.map((p) => Number(p.id.split("_").at(-1))))),
+      x: -1.2,
+      y: 1,
+      scale: 1.4,
+      yaw: Math.PI / 2,
+    };
     const items = [...initialOffice.filter((p) => p !== source), copy];
     const result = JSON.parse(exportOffice(items));
     const office = result.layers.find((l: { name: string }) => l.name === "office");

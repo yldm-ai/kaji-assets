@@ -1,5 +1,5 @@
-import baseline from "../../../../studio/models/layout-edits.json";
-import scene from "../maps/scene.json";
+import baseline from "../../../../studio/models/layout-edits.json" with { type: "json" };
+import scene from "../maps/scene.json" with { type: "json" };
 import type { Level } from "../maps/mapScene.ts";
 import type { Transform } from "./model.ts";
 export type Floor = Exclude<Level, "skyport">;
@@ -30,12 +30,10 @@ export function district(layout: Layout, id: string): District {
   );
 }
 export function roomCenters(layout: Layout, level: Floor) {
-  return scene.floors[level].rooms.map((room) =>
-    (() => {
-      const pos = layout.rooms.find((r) => r.level === level && r.id === room.id);
-      return pos ? { ...room, x: pos.x, z: pos.z } : room;
-    })(),
-  );
+  return scene.floors[level].rooms.map((room) => {
+    const pos = layout.rooms.find((r) => r.level === level && r.id === room.id);
+    return pos ? { ...room, x: pos.x, z: pos.z } : room;
+  });
 }
 export function validLayout(value: Layout) {
   if (

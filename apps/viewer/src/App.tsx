@@ -13,6 +13,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Download,
+  FolderInput,
   Languages,
   Map as MapIcon,
   Mouse,
@@ -31,7 +32,8 @@ import {
   useLanguage,
   useMessages,
 } from "./i18n.ts";
-import { assetUrl, fetchCatalog } from "./api.ts";
+import { TransferDialog } from "./TransferDialog.tsx";
+import { assetUrl, attachFiles, clearFiles, fetchCatalog } from "./api.ts";
 import {
   type CategoryFilter,
   comparisonFor,
@@ -290,7 +292,20 @@ export function App() {
   const t = messages[language];
   const [editing, setEditing] = useState(false);
   const [map, setMap] = useState(() => readMap(window.location.hash));
-  const [catalog, setCatalog] = useState<CatalogSnapshot | null>(null);
+  const [baseCatalog, setCatalog] = useState<CatalogSnapshot | null>(null);
+  const [imports, setImports] = useState<AssetEntry[]>([]);
+  const [transfer, setTransfer] = useState(false);
+  useEffect(() => clearFiles, []);
+  const catalog = useMemo(() => {
+    if (!baseCatalog || !imports.length) return baseCatalog;
+    const counts = { ...baseCatalog.counts };
+    let totalBytes = baseCatalog.totalBytes;
+    for (const item of imports) {
+      counts[item.category]++;
+      totalBytes += item.bytes;
+    }
+    return { ...baseCatalog, assets: [...baseCatalog.assets, ...imports], counts, totalBytes };
+  }, [baseCatalog, imports]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [preferences, setPreferences] = useState(loadPreferences);
@@ -427,7 +442,7 @@ export function App() {
   }, [drawer, width]);
 
   useEffect(() => {
-    if (map || editing) return;
+    if (map || editing || transfer) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.altKey || event.ctrlKey || event.metaKey || event.isComposing) return;
       if (
@@ -456,7 +471,7 @@ export function App() {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [map, step, drawer, width, editing]);
+  }, [map, step, drawer, width, editing, transfer]);
 
   const resetFilters = () => {
     setFavoritesOnly(false);
@@ -465,6 +480,7 @@ export function App() {
   };
   function openToolView(route: MapRoute | null, edit = false) {
     dialog.current?.close();
+    setTransfer(false);
     setDrawer(null);
     setMap(route);
     setEditing(edit);
@@ -477,7 +493,41 @@ export function App() {
     setSelectedId(other.id);
     setReferenceId(selected.id);
   }
+  function byId(id: string) {
+    const result = catalog?.assets.find((a) => a.id === id);
+    if (!result) throw new Error("Unknown asset ID");
+    return result;
+  }
+  async function addFiles(files: File[], signal?: AbortSignal) {
+    if (!catalog) throw new Error("Catalog unavailable");
+    const results = await (await import("./transfer.ts")).readImports(files);
+    signal?.throwIfAborted();
+    attachFiles(results);
+    const entries = results.map((r) => r.entry);
+    const ids = entries.map((a) => a.id);
+    setImports((prev) => [...prev.filter((a) => !ids.includes(a.id)), ...entries]);
+    openToolView(null, false);
+    resetFilters();
+    setRuntime(false);
+    setReferenceId(null);
+    setSelectedId(ids[0]);
+    return { ids };
+  }
   useWebTools({
+    import_assets: async ({ name, data }, signal) => {
+      const { decodeData } = await import("./transfer.ts");
+      return addFiles([new File([decodeData(data!)], name!)], signal);
+    },
+    export_batch: async ({ ids = [], edited = true, scenes = false }, signal) =>
+      (await import("./transfer.ts")).exportAssets(ids.map(byId), edited, scenes, signal),
+    download: ({ id }) => {
+      const asset = byId(id!);
+      const link = document.createElement("a");
+      link.href = assetUrl(asset);
+      link.download = asset.relativePath.split("/").pop()!;
+      link.click();
+      return { id, downloadRequested: true };
+    },
     inspect: ({ id }) => {
       const asset = catalog?.assets.find((a) => a.id === id);
       if (!asset) throw new Error("Unknown asset ID");
@@ -713,6 +763,15 @@ export function App() {
   return (
     <MessagesContext.Provider value={t}>
       <div className="workspace">
+        {transfer && catalog && (
+          <TransferDialog
+            assets={catalog.assets}
+            current={activeId}
+            favorites={favorites}
+            onImport={addFiles}
+            close={() => setTransfer(false)}
+          />
+        )}
         <header className="appbar">
           <div className="brand">
             <Boxes className="mark" size={26} />
@@ -745,6 +804,14 @@ export function App() {
               )
             )}
           </div>
+          <button
+            className="icon transfer-button"
+            title={t.editor.archive}
+            disabled={!catalog}
+            onClick={() => setTransfer(true)}
+          >
+            <FolderInput />
+          </button>
           <button
             className="map-switch"
             title={map ? t.map.assets : targetMap ? t.openMap : t.map.maps}
