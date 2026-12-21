@@ -242,7 +242,7 @@ aside {
 main {
   flex: 1;
   min-width: 0;
-  container-type: inline-size;
+  container: workspace / size;
 }
 .stage {
   flex: 1;
@@ -293,12 +293,30 @@ h2 {
   font-variant-numeric: tabular-nums;
   color: var(--dim);
 }
+.sort-select {
+  position: relative;
+  display: grid;
+  place-items: center;
+  margin-left: auto;
+}
+.sort-select select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+}
+.sort-select:focus-within {
+  outline: 2px solid var(--accent);
+}
+.sort-select:hover {
+  background: var(--line);
+}
 .switcher {
   gap: 2px;
   border: 1px solid var(--line);
   border-radius: 8px;
   padding: 2px;
-  margin-left: auto;
   background: var(--color-canvas);
 }
 .switcher button {
@@ -978,5 +996,165 @@ dialog .panel-heading {
 @media (prefers-reduced-motion: reduce) {
   .workspace * {
     transition: none;
+  }
+}
+
+.pane {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.preview {
+  container-type: size;
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  grid-template: minmax(0, 1fr)/minmax(0, 1fr);
+}
+.comparing .pane {
+  background: var(--color-surface-3);
+}
+.comparing {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1px;
+  background: var(--edge);
+}
+.pane-bar,
+.missing {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 0 10px 0 14px;
+  background: var(--color-surface-2);
+  height: 44px;
+  flex: none;
+  color: var(--muted);
+  border-bottom: 1px solid var(--line);
+}
+.pane-bar b {
+  color: var(--accent);
+  font-size: 12px;
+}
+.pane-bar span,
+.pane-bar select {
+  flex: 1;
+  min-width: 0;
+}
+.pane-bar select {
+  padding: 5px;
+  background: var(--raised);
+  border-radius: 6px;
+  text-overflow: ellipsis;
+}
+.missing {
+  justify-content: space-between;
+}
+.compare {
+  gap: 7px;
+  color: var(--muted);
+  height: 34px;
+  padding: 0 9px;
+  border-radius: 7px;
+  font-weight: 500;
+}
+.compare:hover,
+.compare[aria-pressed="true"] {
+  background: var(--line);
+  color: white;
+}
+.compare[aria-pressed="true"] svg {
+  color: var(--accent);
+}
+.navigation {
+  padding-left: 10px;
+}
+.navigation .share {
+  position: relative;
+  margin-right: auto;
+}
+.link-camera[aria-pressed="true"] {
+  color: var(--accent);
+  background: var(--line);
+}
+.navigation .share span {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  white-space: nowrap;
+  background: var(--panel);
+  color: var(--muted);
+  padding: 6px 10px;
+  border: 1px solid var(--edge);
+  border-radius: 7px;
+}
+.navigation .gestures,
+.navigation .touch-hint {
+  margin-left: 12px;
+}
+@container workspace (width < 645px) {
+  .comparing {
+    grid-template: repeat(2, minmax(0, 1fr))/minmax(0, 1fr);
+  }
+  .navigation .gestures,
+  .navigation .touch-hint {
+    display: none;
+  }
+}
+@container workspace (width < 645px) and (height < 600px) {
+  .comparing {
+    grid-auto-rows: 300px;
+    grid-template-rows: repeat(2, minmax(300px, 1fr));
+    overflow-y: auto;
+  }
+}
+@container (height < 375px) {
+  .tools {
+    bottom: 5px;
+    padding: 3px;
+  }
+  .model-tools button {
+    flex-direction: row;
+    gap: 4px;
+    height: 35px;
+    min-width: 0;
+    padding: 0 7px;
+  }
+  .viewport-top {
+    top: 5px;
+  }
+  .quality {
+    top: 62px;
+    left: 8px;
+    font-size: 10px;
+    padding: 4px;
+  }
+  .art-canvas {
+    padding: 42px 8px 58px;
+  }
+  .dimensions {
+    top: 6px;
+    left: 8px;
+    padding: 4px 7px;
+  }
+}
+@media (max-width: 410px) {
+  dialog .panel-heading .count {
+    display: none;
+  }
+  dialog .panel-heading h2 {
+    font-size: 14px;
+    white-space: nowrap;
+  }
+  dialog .panel-heading {
+    gap: 5px;
+    padding-left: 10px;
+    padding-right: 52px;
+  }
+  dialog .switcher button {
+    min-width: 36px;
   }
 }

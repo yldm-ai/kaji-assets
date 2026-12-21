@@ -1,3 +1,5 @@
+import { mkdtemp, mkdir, copyFile, writeFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vite-plus/test";
@@ -16,12 +18,40 @@ describe("scanCatalog", () => {
     expect(award).toBeDefined();
     expect(award?.manifest?.registered).toBe(true);
     expect(award?.manifest?.sizeMatches).toBe(true);
+    expect(
+      snapshot.assets
+        .filter((a) => a.manifest?.registered)
+        .every((a) => a.manifest?.sha256 === a.contentHash),
+    ).toBe(true);
     expect(award?.glb?.triangles).toBeGreaterThan(4000);
     expect(award?.glb?.imageCount).toBe(3);
 
     const ceo = snapshot.assets.find((item) => item.relativePath === "studio/cast/06-Moon.glb");
     expect(ceo?.name).toBe("ceo");
     expect(ceo?.manifest?.sizeMatches).toBe(true);
+  });
+
+  it("detects changes to artwork even when the file size is unchanged", async () => {
+    const root = await mkdtemp(path.join(tmpdir(), "kaji-catalog-"));
+    try {
+      await mkdir(path.join(root, "studio"));
+      await copyFile(
+        path.join(repoRoot, "studio/sources.json"),
+        path.join(root, "studio/sources.json"),
+      );
+      await mkdir(path.join(root, "motion/art"), { recursive: true });
+      const file = path.join(root, "motion/art/ceo.png");
+      await copyFile(path.join(repoRoot, "motion/art/ceo.png"), file);
+      const [original] = (await scanCatalog(root)).assets;
+      expect(original.contentHash).toBe(original.manifest?.sha256);
+      await writeFile(file, Buffer.alloc(original.bytes));
+      const [changed] = (await scanCatalog(root)).assets;
+      expect(changed.bytes).toBe(original.bytes);
+      expect(changed.contentHash).toBeDefined();
+      expect(changed.contentHash).not.toBe(changed.manifest?.sha256);
+    } finally {
+      await rm(root, { recursive: true });
+    }
   });
 
   it("rejects path traversal and non-asset prefixes", () => {

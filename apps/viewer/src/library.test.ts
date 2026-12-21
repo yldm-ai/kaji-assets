@@ -1,6 +1,15 @@
 import { describe, expect, it } from "vite-plus/test";
 import { resolveLanguage } from "./i18n.ts";
-import { displayName, filterAssets, selectionIndex } from "./library.ts";
+import {
+  displayName,
+  manifestStatus,
+  filterAssets,
+  selectionIndex,
+  sortAssets,
+  comparisonFor,
+  readView,
+  viewHash,
+} from "./library.ts";
 
 const assets = (
   [
@@ -49,5 +58,42 @@ describe("viewer language", () => {
   it("falls back to English for unsupported or missing preferences", () => {
     expect(resolveLanguage(null, [])).toBe("en");
     expect(resolveLanguage("constructor", ["de-DE"])).toBe("en");
+  });
+});
+
+describe("inspection workflow", () => {
+  it("distinguishes a registered legacy entry from verified or modified content", () => {
+    const item = { ...assets[0], manifest: { key: "ceo", registered: true, sha256: "expected" } };
+    expect(manifestStatus(item)).toBe("registered");
+    expect(manifestStatus({ ...item, contentHash: "expected" })).toBe("verified");
+    expect(manifestStatus({ ...item, contentHash: "different" })).toBe("hashMismatch");
+    expect(manifestStatus({ ...item, manifest: { ...item.manifest, sizeMatches: false } })).toBe(
+      "mismatch",
+    );
+  });
+  it("prefers matching runtime models and otherwise pairs portraits by name", () => {
+    const model = {
+      ...assets[2],
+      id: "runtime",
+      category: "build" as const,
+      name: "prop_round_table",
+    };
+    const all = [...assets, model];
+    expect(comparisonFor(assets[2], all)).toBe(model);
+    expect(comparisonFor(model, all)).toBe(assets[2]);
+    expect(comparisonFor(assets[0], all)).toBe(assets[1]);
+    expect(comparisonFor(assets[0], [assets[0]])).toBeUndefined();
+  });
+  it("sorts filtered assets without changing the catalog order", () => {
+    const items = [assets[0], { ...assets[1], bytes: 55 }, assets[2]];
+    expect(sortAssets(items, "size")[0].id).toBe("b");
+    expect(sortAssets(items, "catalog")[0].id).toBe("a");
+  });
+  it("round-trips paths in comparison links and omits duplicate IDs", () => {
+    const a = "some/米 + #&.glb",
+      b = "motion/art/ken.png";
+    expect(readView(viewHash(a, b))).toEqual({ asset: a, compare: b });
+    expect(readView(viewHash(b, b))).toEqual({ asset: b, compare: null });
+    expect(readView("")).toEqual({ asset: null, compare: null });
   });
 });

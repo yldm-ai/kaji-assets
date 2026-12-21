@@ -1,9 +1,9 @@
 import { useMessages } from "../i18n.ts";
 import type { AssetEntry, CatalogSnapshot } from "@kaji-assets/catalog/types";
-import { Box, LayoutGrid, List, RefreshCw, Search, X } from "lucide-react";
+import { ArrowDownWideNarrow, Box, LayoutGrid, List, RefreshCw, Search, X } from "lucide-react";
 import { type RefObject, useEffect, useRef } from "react";
 import { assetUrl, formatBytes, formatNumber } from "../api.ts";
-import { type CategoryFilter, displayName } from "../library.ts";
+import { manifestStatus, type CategoryFilter, type SortOrder, displayName } from "../library.ts";
 
 interface SidebarProps {
   catalog: CatalogSnapshot | null;
@@ -13,6 +13,8 @@ interface SidebarProps {
   query: string;
   loading: boolean;
   compact: boolean;
+  order: SortOrder;
+  setOrder: (order: SortOrder) => void;
   setCompact: (value: boolean) => void;
   search: RefObject<HTMLInputElement | null>;
   onSelect: (entry: AssetEntry) => void;
@@ -29,7 +31,7 @@ const thumbnails = import.meta.glob<string>("../thumbnails/*.webp", {
 
 function thumbnail(item: AssetEntry) {
   if (item.kind === "image") return assetUrl(item);
-  if (!item.manifest?.sha256 || item.manifest.sizeMatches === false) return;
+  if (!item.manifest?.sha256 || manifestStatus(item) !== "verified") return;
   return thumbnails[`../thumbnails/${item.name}-${item.manifest.sha256.slice(0, 12)}.webp`];
 }
 
@@ -42,6 +44,8 @@ export function Sidebar({
   loading,
   search,
   compact,
+  order,
+  setOrder,
   setCompact,
   onSelect,
   onCategoryChange,
@@ -60,6 +64,20 @@ export function Sidebar({
       <div className="panel-heading">
         <h2>{t.library}</h2>
         <span className="count">{assets.length}</span>
+        <label className="sort-select icon" title={t.sort}>
+          <ArrowDownWideNarrow />
+          <select
+            value={order}
+            aria-label={t.sort}
+            onChange={(event) => setOrder(event.target.value as SortOrder)}
+          >
+            <option value="catalog">{t.catalog}</option>
+            <option value="name">{t.name}</option>
+            <option value="size">{t.size}</option>
+            <option value="triangles">{t.mostTriangles}</option>
+            <option value="modified">{t.modified}</option>
+          </select>
+        </label>
         <div className="switcher">
           <button title={t.tiles} aria-pressed={!compact} onClick={() => setCompact(false)}>
             <LayoutGrid />
