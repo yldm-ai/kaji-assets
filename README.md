@@ -33,7 +33,7 @@ Exact tested versions are recorded in `studio/sources.json`.
 
 ### Launch the Web GLB & Asset Browser
 
-Online viewer (auto-deployed from `main` via GitHub Pages): <https://yldm-ai.github.io/kaji-assets/>
+Online viewer (auto-deployed from `main` via GitHub Pages): <https://kaji.yldm.ai/models/> (direct Pages origin: <https://yldm-ai.github.io/kaji-assets/>)
 
 Run locally:
 
