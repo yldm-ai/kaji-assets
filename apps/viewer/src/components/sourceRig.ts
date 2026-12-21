@@ -86,6 +86,33 @@ function skinWeights(
   weights[j.armR] = arms * right * (1 - cuff);
   weights[j.cuffL] = arms * (1 - right) * cuff;
   weights[j.cuffR] = arms * right * cuff;
+  if (role === "ken") {
+    const chest = step(0.73, 0.96, y);
+    weights[j.chest] = weights[j.coat] * chest;
+    weights[j.waist] = weights[j.coat] * (1 - chest);
+    weights[j.coat] = 0;
+
+    // The pointing sleeve runs forward along Z, not down Y like the other arm.
+    const reach = weights[j.armL] * step(0.135, 0.29, z) * step(1.025, 1.067, y);
+    weights[j.armL] -= reach;
+    const forearm = reach * step(0.304, 0.414, z);
+    const hand = forearm * step(0.538, 0.613, z);
+    const index = hand * step(0.664, 0.726, z) * step(-0.336, -0.366, x) * step(1.109, 1.143, y);
+    const thumb = hand * step(0.661, 0.724, z) * step(-0.349, -0.318, x) * step(1.117, 1.088, y);
+    weights[j.shoulderL] = reach - forearm;
+    weights[j.elbowL] = forearm - hand;
+    weights[j.wristL] = hand - index - thumb;
+    weights[j.indexTipL] = index * step(0.703, 0.746, z);
+    weights[j.indexL] = index - weights[j.indexTipL];
+    weights[j.thumbL] = thumb;
+
+    const bag =
+      step(0.215, 0.318, -x) * step(0.51, 0.65, y) * step(1.074, 0.972, y) * step(-0.15, 0.018, z);
+    if (bag > 0) {
+      for (let i = 0; i < weights.length; i++) weights[i] *= 1 - bag;
+      weights[j.satchel] = bag;
+    }
+  }
 }
 
 // Only known, unchanged showcase sculptures have calibrated pivots. Never modify imported models or editor buffers.
@@ -139,6 +166,31 @@ export function bindSource(root: Object3D, id: string, hash?: string) {
     else root.add(bones[i]);
   }
   if (profile.role === "ken") {
+    // Add local pivots without changing the original bind pose or embedded morph targets.
+    function joint(name: string, parent: Bone, x: number, y: number, z: number) {
+      const bone = new Bone();
+      bone.name = name;
+      bone.position.set(x, y, z).multiplyScalar(reference);
+      parent.add(bone);
+      joints[name] = bones.length;
+      bones.push(bone);
+      return bone;
+    }
+    const coat = bones[joints.coat];
+    joint("satchel", coat, -0.29, 1.01, 0.11);
+    joint("waist", coat, 0, 0.71, 0);
+    const chest = joint("chest", coat, 0, 0.79, 0);
+    for (const name of ["armL", "armR", "head", "mantle"]) {
+      const child = bones[joints[name]];
+      child.position.sub(chest.position);
+      chest.add(child);
+    }
+    const shoulder = joint("shoulderL", bones[joints.armL], -0.02, 0.04, 0.136);
+    const elbow = joint("elbowL", shoulder, -0.049, 0.004, 0.22);
+    const wrist = joint("wristL", elbow, -0.057, 0.009, 0.22);
+    const index = joint("indexL", wrist, -0.035, 0.017, 0.102);
+    joint("indexTipL", index, -0.018, 0.022, 0.046);
+    joint("thumbL", wrist, 0.013, -0.012, 0.089);
     for (const { side, ankle } of kenLegs) {
       const shoe = new Bone();
       shoe.name = "shoe" + side;

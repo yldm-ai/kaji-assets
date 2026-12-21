@@ -182,6 +182,24 @@ it.each([
       // Sample both stance phases on the actual mesh, not just the bone transforms.
       for (const clip of ["walk", "run"]) {
         const duration = player.clips.find((c) => c.id === clip)!.duration;
+        // The hips should load each stance foot, while the free hand swings against the leading leg.
+        const coat = scene.getObjectByName("coat")!;
+        const at = (phase: number) => {
+          player.change({ clip, playing: false, time: duration * phase });
+          scene.updateMatrixWorld(true);
+          return coat.position.x;
+        };
+        expect(at(0.75) - at(0.25)).toBeGreaterThan(0.03);
+        const wrist = scene.getObjectByName("wristL")!;
+        const elbow = scene.getObjectByName("elbowL")!;
+        at(0);
+        const start = wrist.getWorldPosition(new Vector3());
+        const flex = elbow.quaternion.clone();
+        at(0.5);
+        expect(wrist.getWorldPosition(second).z - start.z).toBeGreaterThan(0.18);
+        expect(flex.angleTo(elbow.quaternion)).toBeGreaterThan(0.2);
+        at(1);
+        expect(wrist.getWorldPosition(second).distanceTo(start)).toBeLessThan(0.0001);
         for (let frame = 0; frame < 40; frame++) {
           player.change({ clip, playing: false, time: (duration * frame) / 40 });
           scene.updateMatrixWorld(true);
