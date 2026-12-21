@@ -1,0 +1,1571 @@
+{
+  "revision": "c02ee1502721f713192d0a1046703356c5681729",
+  "scenery": ["horizon", "bay", "garden"],
+  "districts": [
+    {
+      "id": "product",
+      "model": "product",
+      "z": -5
+    },
+    {
+      "id": "engineering",
+      "model": "engineering",
+      "z": -5
+    },
+    {
+      "id": "launch",
+      "model": "launch",
+      "z": -5
+    },
+    {
+      "id": "design",
+      "model": "design",
+      "z": -5
+    },
+    {
+      "id": "meeting",
+      "model": "meeting",
+      "z": -5
+    },
+    {
+      "id": "lounge",
+      "model": "lounge",
+      "z": -5
+    },
+    {
+      "id": "lobby",
+      "model": "lobby",
+      "z": -5
+    },
+    {
+      "id": "data",
+      "model": "data",
+      "z": -5
+    },
+    {
+      "id": "marketing",
+      "model": "marketing",
+      "z": -5
+    },
+    {
+      "id": "support",
+      "model": "support",
+      "z": -5
+    },
+    {
+      "id": "ops",
+      "model": "ops",
+      "z": -5
+    },
+    {
+      "id": "security",
+      "model": "security",
+      "z": -5
+    },
+    {
+      "id": "plaza",
+      "model": "plaza",
+      "z": -5
+    },
+    {
+      "id": "archive",
+      "model": "archive",
+      "z": -5
+    },
+    {
+      "id": "guild",
+      "model": "guild",
+      "z": -5
+    },
+    {
+      "id": "observatory",
+      "model": "observatory",
+      "z": -5
+    },
+    {
+      "id": "mill",
+      "model": "mill",
+      "z": -5
+    },
+    {
+      "id": "relay",
+      "model": "relay",
+      "z": -5
+    },
+    {
+      "id": "atelier",
+      "model": "atelier",
+      "z": -5
+    }
+  ],
+  "office": {
+    "ceiling": {
+      "model": "office_ceiling",
+      "props": []
+    },
+    "floor": {
+      "model": "office_floor",
+      "props": [
+        {
+          "model": "prop_chair",
+          "x": -2.8,
+          "y": 0,
+          "z": -1.68,
+          "yaw": 0,
+          "scale": 1
+        },
+        {
+          "model": "prop_plant",
+          "x": -3.749,
+          "y": 0.82,
+          "z": -0.826,
+          "yaw": 0,
+          "scale": 0.31
+        },
+        {
+          "model": "prop_plant",
+          "x": -4.1,
+          "y": 0,
+          "z": -2,
+          "yaw": 0,
+          "scale": 1.05
+        },
+        {
+          "model": "prop_plant",
+          "x": -4.325,
+          "y": 0,
+          "z": 2.14,
+          "yaw": 0,
+          "scale": 0.95
+        },
+        {
+          "model": "prop_plant",
+          "x": 4.325,
+          "y": 0,
+          "z": 2.14,
+          "yaw": 0,
+          "scale": 0.95
+        }
+      ]
+    },
+    "product": {
+      "model": "office_product",
+      "props": [
+        {
+          "model": "prop_monitor",
+          "x": -0.7,
+          "y": 0.72,
+          "z": -0.85,
+          "yaw": 3.1416,
+          "scale": 1
+        },
+        {
+          "model": "prop_chair",
+          "x": -0.7,
+          "y": 0,
+          "z": -1.3,
+          "yaw": 0,
+          "scale": 1
+        },
+        {
+          "model": "prop_monitor",
+          "x": 0.7,
+          "y": 0.72,
+          "z": -0.85,
+          "yaw": 3.1416,
+          "scale": 1
+        },
+        {
+          "model": "prop_chair",
+          "x": 0.7,
+          "y": 0,
+          "z": -1.3,
+          "yaw": 0,
+          "scale": 1
+        },
+        {
+          "model": "prop_monitor",
+          "x": -0.7,
+          "y": 0.72,
+          "z": 0.25,
+          "yaw": 6.2832,
+          "scale": 1
+        },
+        {
+          "model": "prop_chair",
+          "x": -0.7,
+          "y": 0,
+          "z": 0.7,
+          "yaw": 3.1416,
+          "scale": 1
+        },
+        {
+          "model": "prop_monitor",
+          "x": 0.7,
+          "y": 0.72,
+          "z": 0.25,
+          "yaw": 6.2832,
+          "scale": 1
+        },
+        {
+          "model": "prop_chair",
+          "x": 0.7,
+          "y": 0,
+          "z": 0.7,
+          "yaw": 3.1416,
+          "scale": 1
+        },
+        {
+          "model": "prop_plant",
+          "x": 2.65,
+          "y": 0,
+          "z": 2.11,
+          "yaw": 0,
+          "scale": 0.95
+        }
+      ]
+    },
+    "design": {
+      "model": "office_design",
+      "props": [
+        {
+          "model": "prop_chair",
+          "x": -0.7,
+          "y": 0,
+          "z": -1.3,
+          "yaw": 0,
+          "scale": 1
+        },
+        {
+          "model": "prop_chair",
+          "x": 0.7,
+          "y": 0,
+          "z": -1.3,
+          "yaw": 0,
+          "scale": 1
+        },
+        {
+          "model": "prop_chair",
+          "x": -0.7,
+          "y": 0,
+          "z": 0.7,
+          "yaw": 3.1416,
+          "scale": 1
+        },
+        {
+          "model": "prop_chair",
+          "x": 0.7,
+          "y": 0,
+          "z": 0.7,
+          "yaw": 3.1416,
+          "scale": 1
+        },
+        {
+          "model": "prop_plant",
+          "x": 2.65,
+          "y": 0,
+          "z": 2.11,
+          "yaw": 0,
+          "scale": 0.95
+        }
+      ]
+    },
+    "engineering": {
+      "model": "office_engineering",
+      "props": [
+        {
+          "model": "prop_monitor_dual_bare",
+          "x": -0.99,
+          "y": 0.72,
+          "z": -0.82,
+          "yaw": 2.8416,
+          "scale": 1
+        },
+        {
+          "model": "prop_monitor_dual",
+          "x": -0.41,
+          "y": 0.72,
+          "z": -0.82,
+          "yaw": 3.4416,
+          "scale": 1
+        },
+        {
+          "model": "prop_chair",
+          "x": -0.7,
+          "y": 0,
+          "z": -1.3,
+          "yaw": 0,
+          "scale": 1
+        },
+        {
+          "model": "prop_monitor_dual_bare",
+          "x": 0.41,
+          "y": 0.72,
+          "z": -0.82,
+          "yaw": 2.8416,
+          "scale": 1
+        },
+        {
+          "model": "prop_monitor_dual",
+          "x": 0.99,
+          "y": 0.72,
+          "z": -0.82,
+          "yaw": 3.4416,
+          "scale": 1
+        },
+        {
+          "model": "prop_chair",
+          "x": 0.7,
+          "y": 0,
+          "z": -1.3,
+          "yaw": 0,
+          "scale": 1
+        },
+        {
+          "model": "prop_monitor_dual_bare",
+          "x": -0.41,
+          "y": 0.72,
+          "z": 0.22,
+          "yaw": 5.9832,
+          "scale": 1
+        },
+        {
+          "model": "prop_monitor_dual",
+          "x": -0.99,
+          "y": 0.72,
+          "z": 0.22,
+          "yaw": 6.5832,
+          "scale": 1
+        },
+        {
+          "model": "prop_chair",
+          "x": -0.7,
+          "y": 0,
+          "z": 0.7,
+          "yaw": 3.1416,
+          "scale": 1
+        },
+        {
+          "model": "prop_monitor_dual_bare",
+          "x": 0.99,
+          "y": 0.72,
+          "z": 0.22,
+          "yaw": 5.9832,
+          "scale": 1
+        },
+        {
+          "model": "prop_monitor_dual",
+          "x": 0.41,
+          "y": 0.72,
+          "z": 0.22,
+          "yaw": 6.5832,
+          "scale": 1
+        },
+        {
+          "model": "prop_chair",
+          "x": 0.7,
+          "y": 0,
+          "z": 0.7,
+          "yaw": 3.1416,
+          "scale": 1
+        },
+        {
+          "model": "prop_rack",
+          "x": 2.23,
+          "y": 0,
+          "z": -2.1,
+          "yaw": 0,
+          "scale": 1
+        },
+        {
+          "model": "prop_rack",
+          "x": 2.67,
+          "y": 0,
+          "z": -2.1,
+          "yaw": 0,
+          "scale": 1
+        },
+        {
+          "model": "prop_beanbag_jade",
+          "x": -2.2,
+          "y": 0,
+          "z": 2.32,
+          "yaw": 0,
+          "scale": 1
+        },
+        {
+          "model": "prop_beanbag_gold",
+          "x": -1.3,
+          "y": 0,
+          "z": 2.5,
+          "yaw": 0,
+          "scale": 1
+        },
+        {
+          "model": "prop_plant",
+          "x": 2.65,
+          "y": 0,
+          "z": 2.11,
+          "yaw": 0,
+          "scale": 0.95
+        }
+      ]
+    },
+    "launch": {
+      "model": "office_launch",
+      "props": [
+        {
+          "model": "prop_monitor",
+          "x": -0.7,
+          "y": 0.72,
+          "z": -0.85,
+          "yaw": 3.1416,
+          "scale": 1
+        },
+        {
+          "model": "prop_chair",
+          "x": -0.7,
+          "y": 0,
+          "z": -1.3,
+          "yaw": 0,
+          "scale": 1
+        },
+        {
+          "model": "prop_monitor",
+          "x": 0.7,
+          "y": 0.72,
+          "z": -0.85,
+          "yaw": 3.1416,
+          "scale": 1
+        },
+        {
+          "model": "prop_chair",
+          "x": 0.7,
+          "y": 0,
+          "z": -1.3,
+          "yaw": 0,
+          "scale": 1
+        },
+        {
+          "model": "prop_monitor",
+          "x": -0.7,
+          "y": 0.72,
+          "z": 0.25,
+          "yaw": 6.2832,
+          "scale": 1
+        },
+        {
+          "model": "prop_chair",
+          "x": -0.7,
+          "y": 0,
+          "z": 0.7,
+          "yaw": 3.1416,
+          "scale": 1
+        },
+        {
+          "model": "prop_monitor",
+          "x": 0.7,
+          "y": 0.72,
+          "z": 0.25,
+          "yaw": 6.2832,
+          "scale": 1
+        },
+        {
+          "model": "prop_chair",
+          "x": 0.7,
+          "y": 0,
+          "z": 0.7,
+          "yaw": 3.1416,
+          "scale": 1
+        },
+        {
+          "model": "prop_plant",
+          "x": 2.65,
+          "y": 0,
+          "z": 2.11,
+          "yaw": 0,
+          "scale": 0.95
+        }
+      ]
+    },
+    "data": {
+      "model": "office_data",
+      "props": [
+        {
+          "model": "prop_monitor_dual_bare",
+          "x": -0.99,
+          "y": 0.72,
+          "z": -0.82,
+          "yaw": 2.8416,
+          "scale": 1
+        },
+        {
+          "model": "prop_monitor_dual",
+          "x": -0.41,
+          "y": 0.72,
+          "z": -0.82,
+          "yaw": 3.4416,
+          "scale": 1
+        },
+        {
+          "model": "prop_chair",
+          "x": -0.7,
+          "y": 0,
+          "z": -1.3,
+          "yaw": 0,
+          "scale": 1
+        },
+        {
+          "model": "prop_monitor_dual_bare",
+          "x": 0.41,
+          "y": 0.72,
+          "z": -0.82,
+          "yaw": 2.8416,
+          "scale": 1
+        },
+        {
+          "model": "prop_monitor_dual",
+          "x": 0.99,
+          "y": 0.72,
+          "z": -0.82,
+          "yaw": 3.4416,
+          "scale": 1
+        },
+        {
+          "model": "prop_chair",
+          "x": 0.7,
+          "y": 0,
+          "z": -1.3,
+          "yaw": 0,
+          "scale": 1
+        },
+        {
+          "model": "prop_monitor_dual_bare",
+          "x": -0.41,
+          "y": 0.72,
+          "z": 0.22,
+          "yaw": 5.9832,
+          "scale": 1
+        },
+        {
+          "model": "prop_monitor_dual",
+          "x": -0.99,
+          "y": 0.72,
+          "z": 0.22,
+          "yaw": 6.5832,
+          "scale": 1
+        },
+        {
+          "model": "prop_chair",
+          "x": -0.7,
+          "y": 0,
+          "z": 0.7,
+          "yaw": 3.1416,
+          "scale": 1
+        },
+        {
+          "model": "prop_monitor_dual_bare",
+          "x": 0.99,
+          "y": 0.72,
+          "z": 0.22,
+          "yaw": 5.9832,
+          "scale": 1
+        },
+        {
+          "model": "prop_monitor_dual",
+          "x": 0.41,
+          "y": 0.72,
+          "z": 0.22,
+          "yaw": 6.5832,
+          "scale": 1
+        },
+        {
+          "model": "prop_chair",
+          "x": 0.7,
+          "y": 0,
+          "z": 0.7,
+          "yaw": 3.1416,
+          "scale": 1
+        },
+        {
+          "model": "prop_shelf_books",
+          "x": -3.55,
+          "y": 0,
+          "z": 2.65,
+          "yaw": 0,
+          "scale": 1
+        },
+        {
+          "model": "prop_plant",
+          "x": 4,
+          "y": 0,
+          "z": 2.11,
+          "yaw": 0,
+          "scale": 0.95
+        }
+      ]
+    },
+    "marketing": {
+      "model": "office_marketing",
+      "props": [
+        {
+          "model": "prop_monitor",
+          "x": -0.7,
+          "y": 0.72,
+          "z": -0.85,
+          "yaw": 3.1416,
+          "scale": 1
+        },
+        {
+          "model": "prop_chair",
+          "x": -0.7,
+          "y": 0,
+          "z": -1.3,
+          "yaw": 0,
+          "scale": 1
+        },
+        {
+          "model": "prop_monitor",
+          "x": 0.7,
+          "y": 0.72,
+          "z": -0.85,
+          "yaw": 3.1416,
+          "scale": 1
+        },
+        {
+          "model": "prop_chair",
+          "x": 0.7,
+          "y": 0,
+          "z": -1.3,
+          "yaw": 0,
+          "scale": 1
+        },
+        {
+          "model": "prop_monitor",
+          "x": -0.7,
+          "y": 0.72,
+          "z": 0.25,
+          "yaw": 6.2832,
+          "scale": 1
+        },
+        {
+          "model": "prop_chair",
+          "x": -0.7,
+          "y": 0,
+          "z": 0.7,
+          "yaw": 3.1416,
+          "scale": 1
+        },
+        {
+          "model": "prop_monitor",
+          "x": 0.7,
+          "y": 0.72,
+          "z": 0.25,
+          "yaw": 6.2832,
+          "scale": 1
+        },
+        {
+          "model": "prop_chair",
+          "x": 0.7,
+          "y": 0,
+          "z": 0.7,
+          "yaw": 3.1416,
+          "scale": 1
+        },
+        {
+          "model": "prop_plant",
+          "x": 2.65,
+          "y": 0,
+          "z": 2.11,
+          "yaw": 0,
+          "scale": 0.95
+        }
+      ]
+    },
+    "support": {
+      "model": "office_support",
+      "props": [
+        {
+          "model": "prop_monitor",
+          "x": -0.7,
+          "y": 0.72,
+          "z": -0.85,
+          "yaw": 3.1416,
+          "scale": 1
+        },
+        {
+          "model": "prop_chair",
+          "x": -0.7,
+          "y": 0,
+          "z": -1.3,
+          "yaw": 0,
+          "scale": 1
+        },
+        {
+          "model": "prop_monitor",
+          "x": 0.7,
+          "y": 0.72,
+          "z": -0.85,
+          "yaw": 3.1416,
+          "scale": 1
+        },
+        {
+          "model": "prop_chair",
+          "x": 0.7,
+          "y": 0,
+          "z": -1.3,
+          "yaw": 0,
+          "scale": 1
+        },
+        {
+          "model": "prop_monitor",
+          "x": -0.7,
+          "y": 0.72,
+          "z": 0.25,
+          "yaw": 6.2832,
+          "scale": 1
+        },
+        {
+          "model": "prop_chair",
+          "x": -0.7,
+          "y": 0,
+          "z": 0.7,
+          "yaw": 3.1416,
+          "scale": 1
+        },
+        {
+          "model": "prop_monitor",
+          "x": 0.7,
+          "y": 0.72,
+          "z": 0.25,
+          "yaw": 6.2832,
+          "scale": 1
+        },
+        {
+          "model": "prop_chair",
+          "x": 0.7,
+          "y": 0,
+          "z": 0.7,
+          "yaw": 3.1416,
+          "scale": 1
+        },
+        {
+          "model": "prop_cooler",
+          "x": -2.55,
+          "y": 0,
+          "z": 2.4,
+          "yaw": 0,
+          "scale": 1
+        },
+        {
+          "model": "prop_plant",
+          "x": 2.65,
+          "y": 0,
+          "z": 2.11,
+          "yaw": 0,
+          "scale": 0.95
+        }
+      ]
+    },
+    "ops": {
+      "model": "office_ops",
+      "props": [
+        {
+          "model": "prop_monitor_dual_bare",
+          "x": -0.99,
+          "y": 0.72,
+          "z": -0.82,
+          "yaw": 2.8416,
+          "scale": 1
+        },
+        {
+          "model": "prop_monitor_dual",
+          "x": -0.41,
+          "y": 0.72,
+          "z": -0.82,
+          "yaw": 3.4416,
+          "scale": 1
+        },
+        {
+          "model": "prop_chair",
+          "x": -0.7,
+          "y": 0,
+          "z": -1.3,
+          "yaw": 0,
+          "scale": 1
+        },
+        {
+          "model": "prop_monitor_dual_bare",
+          "x": 0.41,
+          "y": 0.72,
+          "z": -0.82,
+          "yaw": 2.8416,
+          "scale": 1
+        },
+        {
+          "model": "prop_monitor_dual",
+          "x": 0.99,
+          "y": 0.72,
+          "z": -0.82,
+          "yaw": 3.4416,
+          "scale": 1
+        },
+        {
+          "model": "prop_chair",
+          "x": 0.7,
+          "y": 0,
+          "z": -1.3,
+          "yaw": 0,
+          "scale": 1
+        },
+        {
+          "model": "prop_monitor_dual_bare",
+          "x": -0.41,
+          "y": 0.72,
+          "z": 0.22,
+          "yaw": 5.9832,
+          "scale": 1
+        },
+        {
+          "model": "prop_monitor_dual",
+          "x": -0.99,
+          "y": 0.72,
+          "z": 0.22,
+          "yaw": 6.5832,
+          "scale": 1
+        },
+        {
+          "model": "prop_chair",
+          "x": -0.7,
+          "y": 0,
+          "z": 0.7,
+          "yaw": 3.1416,
+          "scale": 1
+        },
+        {
+          "model": "prop_monitor_dual_bare",
+          "x": 0.99,
+          "y": 0.72,
+          "z": 0.22,
+          "yaw": 5.9832,
+          "scale": 1
+        },
+        {
+          "model": "prop_monitor_dual",
+          "x": 0.41,
+          "y": 0.72,
+          "z": 0.22,
+          "yaw": 6.5832,
+          "scale": 1
+        },
+        {
+          "model": "prop_chair",
+          "x": 0.7,
+          "y": 0,
+          "z": 0.7,
+          "yaw": 3.1416,
+          "scale": 1
+        }
+      ]
+    },
+    "lobby": {
+      "model": "office_lobby",
+      "props": [
+        {
+          "model": "prop_chair",
+          "x": 0,
+          "y": 0,
+          "z": -1.3,
+          "yaw": 0,
+          "scale": 1
+        },
+        {
+          "model": "prop_monitor_lobby",
+          "x": -0.68,
+          "y": 0.908,
+          "z": -0.3,
+          "yaw": 2.6816,
+          "scale": 1
+        },
+        {
+          "model": "prop_sofa",
+          "x": -2.8,
+          "y": 0,
+          "z": 1.4,
+          "yaw": 1.5708,
+          "scale": 1
+        },
+        {
+          "model": "prop_plant",
+          "x": 2.55,
+          "y": 0,
+          "z": 1.95,
+          "yaw": 0,
+          "scale": 1
+        },
+        {
+          "model": "prop_plant",
+          "x": -2.87,
+          "y": 0,
+          "z": -1.36,
+          "yaw": 0,
+          "scale": 1
+        }
+      ]
+    },
+    "security": {
+      "model": "office_security",
+      "props": [
+        {
+          "model": "prop_monitor",
+          "x": -0.7,
+          "y": 0.72,
+          "z": -0.85,
+          "yaw": 3.1416,
+          "scale": 1
+        },
+        {
+          "model": "prop_chair",
+          "x": -0.7,
+          "y": 0,
+          "z": -1.3,
+          "yaw": 0,
+          "scale": 1
+        },
+        {
+          "model": "prop_monitor",
+          "x": 0.7,
+          "y": 0.72,
+          "z": -0.85,
+          "yaw": 3.1416,
+          "scale": 1
+        },
+        {
+          "model": "prop_chair",
+          "x": 0.7,
+          "y": 0,
+          "z": -1.3,
+          "yaw": 0,
+          "scale": 1
+        },
+        {
+          "model": "prop_monitor",
+          "x": -0.7,
+          "y": 0.72,
+          "z": 0.25,
+          "yaw": 6.2832,
+          "scale": 1
+        },
+        {
+          "model": "prop_chair",
+          "x": -0.7,
+          "y": 0,
+          "z": 0.7,
+          "yaw": 3.1416,
+          "scale": 1
+        },
+        {
+          "model": "prop_monitor",
+          "x": 0.7,
+          "y": 0.72,
+          "z": 0.25,
+          "yaw": 6.2832,
+          "scale": 1
+        },
+        {
+          "model": "prop_chair",
+          "x": 0.7,
+          "y": 0,
+          "z": 0.7,
+          "yaw": 3.1416,
+          "scale": 1
+        }
+      ]
+    },
+    "meeting": {
+      "model": "office_meeting",
+      "props": [
+        {
+          "model": "prop_round_table",
+          "x": 0,
+          "y": 0,
+          "z": -0.6,
+          "yaw": 0,
+          "scale": 1
+        },
+        {
+          "model": "prop_chair",
+          "x": 0,
+          "y": 0,
+          "z": -2.1,
+          "yaw": 0,
+          "scale": 1
+        },
+        {
+          "model": "prop_chair",
+          "x": -1.299,
+          "y": 0,
+          "z": -1.35,
+          "yaw": 1.0472,
+          "scale": 1
+        },
+        {
+          "model": "prop_chair",
+          "x": 1.299,
+          "y": 0,
+          "z": -1.35,
+          "yaw": -1.0472,
+          "scale": 1
+        },
+        {
+          "model": "prop_chair",
+          "x": -1.299,
+          "y": 0,
+          "z": 0.15,
+          "yaw": 2.0944,
+          "scale": 1
+        },
+        {
+          "model": "prop_chair",
+          "x": 1.299,
+          "y": 0,
+          "z": 0.15,
+          "yaw": -2.0944,
+          "scale": 1
+        },
+        {
+          "model": "prop_plant",
+          "x": 4,
+          "y": 0,
+          "z": 2.11,
+          "yaw": 0,
+          "scale": 0.95
+        }
+      ]
+    },
+    "lounge": {
+      "model": "office_lounge",
+      "props": [
+        {
+          "model": "prop_sofa_long",
+          "x": -1.6,
+          "y": 0,
+          "z": -0.55,
+          "yaw": 1.5708,
+          "scale": 1
+        },
+        {
+          "model": "prop_sofa_long",
+          "x": 1.6,
+          "y": 0,
+          "z": -0.55,
+          "yaw": -1.5708,
+          "scale": 1
+        },
+        {
+          "model": "prop_plant",
+          "x": -2.55,
+          "y": 0,
+          "z": -2.1,
+          "yaw": 0,
+          "scale": 1
+        },
+        {
+          "model": "prop_plant",
+          "x": 2.55,
+          "y": 0,
+          "z": -2.1,
+          "yaw": 0,
+          "scale": 1
+        },
+        {
+          "model": "prop_arcade",
+          "x": -1.9,
+          "y": 0,
+          "z": 1.95,
+          "yaw": 0.7854,
+          "scale": 1
+        },
+        {
+          "model": "prop_beanbag_rose",
+          "x": -1.2,
+          "y": 0,
+          "z": 2.12,
+          "yaw": 0,
+          "scale": 1
+        },
+        {
+          "model": "prop_plant",
+          "x": 2.65,
+          "y": 0,
+          "z": 2.11,
+          "yaw": 0,
+          "scale": 0.95
+        }
+      ]
+    }
+  },
+  "floors": {
+    "office": {
+      "bounds": {
+        "min": [-28.7, -18.4],
+        "max": [28.7, 18.4]
+      },
+      "rooms": [
+        {
+          "id": "product",
+          "x": -10,
+          "z": -10.2,
+          "insideX": 1.6,
+          "insideZ": 1.6
+        },
+        {
+          "id": "design",
+          "x": 0,
+          "z": -10.2,
+          "insideX": 1.6,
+          "insideZ": 1.6
+        },
+        {
+          "id": "engineering",
+          "x": 10,
+          "z": -10.2,
+          "insideX": 1.6,
+          "insideZ": 1.6
+        },
+        {
+          "id": "launch",
+          "x": -20,
+          "z": -10.2,
+          "insideX": 1.6,
+          "insideZ": 1.6
+        },
+        {
+          "id": "data",
+          "x": 15.95,
+          "z": 0,
+          "insideX": 2.95,
+          "insideZ": 1.6
+        },
+        {
+          "id": "marketing",
+          "x": 20,
+          "z": -10.2,
+          "insideX": 1.6,
+          "insideZ": 1.6
+        },
+        {
+          "id": "support",
+          "x": 18.9,
+          "z": 10.2,
+          "insideX": 1.6,
+          "insideZ": 1.6
+        },
+        {
+          "id": "ops",
+          "x": -11,
+          "z": 10.2,
+          "insideX": 0.9,
+          "insideZ": 1.6
+        },
+        {
+          "id": "lobby",
+          "x": -1.4,
+          "z": 10.2,
+          "insideX": 0,
+          "insideZ": 1.6
+        },
+        {
+          "id": "security",
+          "x": -19.6,
+          "z": 10.2,
+          "insideX": 0.9,
+          "insideZ": 1.6
+        },
+        {
+          "id": "meeting",
+          "x": -15.95,
+          "z": 0,
+          "insideX": 2.95,
+          "insideZ": 1.6
+        },
+        {
+          "id": "lounge",
+          "x": 8.9,
+          "z": 10.2,
+          "insideX": 0,
+          "insideZ": 1.6
+        }
+      ]
+    },
+    "research": {
+      "bounds": {
+        "min": [-28.7, -18.4],
+        "max": [28.7, 18.4]
+      },
+      "rooms": [
+        {
+          "id": "product",
+          "x": -15,
+          "z": -11.4,
+          "insideX": 1.6,
+          "insideZ": 1.6
+        },
+        {
+          "id": "design",
+          "x": -21.75,
+          "z": 10.2,
+          "insideX": 1.6,
+          "insideZ": 1.6
+        },
+        {
+          "id": "engineering",
+          "x": -1,
+          "z": -10.6,
+          "insideX": 1.6,
+          "insideZ": 1.6
+        },
+        {
+          "id": "launch",
+          "x": 11,
+          "z": -10.6,
+          "insideX": 1.6,
+          "insideZ": 1.6
+        },
+        {
+          "id": "data",
+          "x": 21.95,
+          "z": 0,
+          "insideX": 2.95,
+          "insideZ": 1.6
+        },
+        {
+          "id": "marketing",
+          "x": -11.75,
+          "z": 10.2,
+          "insideX": 1.6,
+          "insideZ": 1.6
+        },
+        {
+          "id": "support",
+          "x": 20.4,
+          "z": 10.2,
+          "insideX": 1.6,
+          "insideZ": 1.6
+        },
+        {
+          "id": "ops",
+          "x": 21,
+          "z": -10.6,
+          "insideX": 0.9,
+          "insideZ": 1.6
+        },
+        {
+          "id": "lobby",
+          "x": -1.4,
+          "z": 10.2,
+          "insideX": 0,
+          "insideZ": 1.6
+        },
+        {
+          "id": "security",
+          "x": 11.15,
+          "z": 0,
+          "insideX": 0.9,
+          "insideZ": 1.6
+        },
+        {
+          "id": "meeting",
+          "x": -17,
+          "z": 0,
+          "insideX": 2.95,
+          "insideZ": 1.6
+        },
+        {
+          "id": "lounge",
+          "x": 8.9,
+          "z": 10.2,
+          "insideX": 0,
+          "insideZ": 1.6
+        }
+      ]
+    },
+    "engineering": {
+      "bounds": {
+        "min": [-28.7, -18.4],
+        "max": [28.7, 18.4]
+      },
+      "rooms": [
+        {
+          "id": "product",
+          "x": 10,
+          "z": -10.6,
+          "insideX": 1.6,
+          "insideZ": 1.6
+        },
+        {
+          "id": "design",
+          "x": -11.75,
+          "z": 10.2,
+          "insideX": 1.6,
+          "insideZ": 1.6
+        },
+        {
+          "id": "engineering",
+          "x": -18,
+          "z": -11.4,
+          "insideX": 1.6,
+          "insideZ": 1.6
+        },
+        {
+          "id": "launch",
+          "x": -3,
+          "z": -10.6,
+          "insideX": 1.6,
+          "insideZ": 1.6
+        },
+        {
+          "id": "data",
+          "x": 21,
+          "z": 0,
+          "insideX": 2.95,
+          "insideZ": 1.6
+        },
+        {
+          "id": "marketing",
+          "x": 20.4,
+          "z": 10.2,
+          "insideX": 1.6,
+          "insideZ": 1.6
+        },
+        {
+          "id": "support",
+          "x": -21.75,
+          "z": 10.2,
+          "insideX": 1.6,
+          "insideZ": 1.6
+        },
+        {
+          "id": "ops",
+          "x": 21,
+          "z": -10.6,
+          "insideX": 0.9,
+          "insideZ": 1.6
+        },
+        {
+          "id": "lobby",
+          "x": -1.4,
+          "z": 10.2,
+          "insideX": 0,
+          "insideZ": 1.6
+        },
+        {
+          "id": "security",
+          "x": 11.15,
+          "z": 0,
+          "insideX": 0.9,
+          "insideZ": 1.6
+        },
+        {
+          "id": "meeting",
+          "x": -20,
+          "z": 0,
+          "insideX": 2.95,
+          "insideZ": 1.6
+        },
+        {
+          "id": "lounge",
+          "x": 8.9,
+          "z": 10.2,
+          "insideX": 0,
+          "insideZ": 1.6
+        }
+      ]
+    },
+    "creative": {
+      "bounds": {
+        "min": [-28.7, -18.4],
+        "max": [28.7, 18.4]
+      },
+      "rooms": [
+        {
+          "id": "product",
+          "x": -21.75,
+          "z": 10.2,
+          "insideX": 1.6,
+          "insideZ": 1.6
+        },
+        {
+          "id": "design",
+          "x": -19,
+          "z": -11.4,
+          "insideX": 1.6,
+          "insideZ": 1.6
+        },
+        {
+          "id": "engineering",
+          "x": 11,
+          "z": -10.6,
+          "insideX": 1.6,
+          "insideZ": 1.6
+        },
+        {
+          "id": "launch",
+          "x": -11.75,
+          "z": 10.2,
+          "insideX": 1.6,
+          "insideZ": 1.6
+        },
+        {
+          "id": "data",
+          "x": 20.5,
+          "z": 0,
+          "insideX": 2.95,
+          "insideZ": 1.6
+        },
+        {
+          "id": "marketing",
+          "x": -3,
+          "z": -11.4,
+          "insideX": 1.6,
+          "insideZ": 1.6
+        },
+        {
+          "id": "support",
+          "x": 20.4,
+          "z": 10.2,
+          "insideX": 1.6,
+          "insideZ": 1.6
+        },
+        {
+          "id": "ops",
+          "x": 21,
+          "z": -10.6,
+          "insideX": 0.9,
+          "insideZ": 1.6
+        },
+        {
+          "id": "lobby",
+          "x": -1.4,
+          "z": 10.2,
+          "insideX": 0,
+          "insideZ": 1.6
+        },
+        {
+          "id": "security",
+          "x": 11.15,
+          "z": 0,
+          "insideX": 0.9,
+          "insideZ": 1.6
+        },
+        {
+          "id": "meeting",
+          "x": -14,
+          "z": 0,
+          "insideX": 2.95,
+          "insideZ": 1.6
+        },
+        {
+          "id": "lounge",
+          "x": 8.9,
+          "z": 10.2,
+          "insideX": 0,
+          "insideZ": 1.6
+        }
+      ]
+    },
+    "publishing": {
+      "bounds": {
+        "min": [-28.7, -18.4],
+        "max": [28.7, 18.4]
+      },
+      "rooms": [
+        {
+          "id": "product",
+          "x": -11.75,
+          "z": 10.2,
+          "insideX": 1.6,
+          "insideZ": 1.6
+        },
+        {
+          "id": "design",
+          "x": -21.75,
+          "z": 10.2,
+          "insideX": 1.6,
+          "insideZ": 1.6
+        },
+        {
+          "id": "engineering",
+          "x": 20.4,
+          "z": 10.2,
+          "insideX": 1.6,
+          "insideZ": 1.6
+        },
+        {
+          "id": "launch",
+          "x": 11,
+          "z": -10.6,
+          "insideX": 1.6,
+          "insideZ": 1.6
+        },
+        {
+          "id": "data",
+          "x": 21.5,
+          "z": 0,
+          "insideX": 2.95,
+          "insideZ": 1.6
+        },
+        {
+          "id": "marketing",
+          "x": -18,
+          "z": -10.6,
+          "insideX": 1.6,
+          "insideZ": 1.6
+        },
+        {
+          "id": "support",
+          "x": -2.5,
+          "z": -11.4,
+          "insideX": 1.6,
+          "insideZ": 1.6
+        },
+        {
+          "id": "ops",
+          "x": 11.15,
+          "z": 0,
+          "insideX": 0.9,
+          "insideZ": 1.6
+        },
+        {
+          "id": "lobby",
+          "x": -1.4,
+          "z": 10.2,
+          "insideX": 0,
+          "insideZ": 1.6
+        },
+        {
+          "id": "security",
+          "x": 21,
+          "z": -10.6,
+          "insideX": 0.9,
+          "insideZ": 1.6
+        },
+        {
+          "id": "meeting",
+          "x": -18.5,
+          "z": 0,
+          "insideX": 2.95,
+          "insideZ": 1.6
+        },
+        {
+          "id": "lounge",
+          "x": 8.9,
+          "z": 10.2,
+          "insideX": 0,
+          "insideZ": 1.6
+        }
+      ]
+    }
+  },
+  "cast": ["ceo", "mira_staff", "ken_staff", "luna_staff"]
+}

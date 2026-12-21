@@ -1081,6 +1081,7 @@ dialog .panel-heading {
   color: var(--accent);
   background: var(--line);
 }
+.appbar .share span,
 .navigation .share span {
   position: absolute;
   bottom: calc(100% + 6px);
@@ -1156,5 +1157,38 @@ dialog .panel-heading {
   }
   dialog .switcher button {
     min-width: 36px;
+  }
+}
+
+.map-switch {
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 8px;
+  background: var(--raised);
+  border: 1px solid var(--edge);
+  color: var(--muted);
+  white-space: nowrap;
+}
+.map-switch:hover {
+  border-color: var(--accent);
+  color: white;
+}
+.appbar .share {
+  position: relative;
+}
+.appbar .share span {
+  bottom: auto;
+  top: 100%;
+  right: 0;
+  z-index: 4;
+}
+@media (max-width: 799px) {
+  .appbar {
+    gap: 5px;
+    padding: 0 6px;
+  }
+  .map-switch {
+    padding: 0 8px;
+    height: 40px;
   }
 }
