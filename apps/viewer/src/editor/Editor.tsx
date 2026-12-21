@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import type { AssetEntry } from "@kaji-assets/catalog/types";
 import { Box, Palette, FileText } from "lucide-react";
+import { displayName } from "../library.ts";
 import { assetUrl } from "../api.ts";
 import { GlbViewport } from "../components/GlbViewport.tsx";
 import { useMessages } from "../i18n.ts";
@@ -61,7 +62,7 @@ function ModelEditor({ asset, onClose }: AssetProps) {
         <aside className="edit-panel">
           <h2>
             <Box />
-            {asset.name}
+            {displayName(asset.name)}
           </h2>
           <TransformControls
             value={current}

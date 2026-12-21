@@ -19,6 +19,9 @@
   padding: 0 16px;
 }
 .edit-bar strong {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-size: 15px;
   white-space: nowrap;
 }
@@ -51,10 +54,14 @@
   padding: 10px;
 }
 .edit-actions {
+  flex: none;
   gap: 3px;
   margin-left: auto;
 }
 .edit-actions .download {
+  width: auto;
+  min-width: max-content;
+  white-space: nowrap;
   margin-left: 12px;
 }
 .edit-workarea {
@@ -282,6 +289,17 @@
   padding: 24px;
   tab-size: 2;
   font: 13px/1.7 var(--font-mono);
+}
+.edit-guide .touch {
+  display: none;
+}
+@media (pointer: coarse) {
+  .edit-guide .mouse {
+    display: none;
+  }
+  .edit-guide .touch {
+    display: inline;
+  }
 }
 @media (max-width: 760px) {
   .edit-bar {

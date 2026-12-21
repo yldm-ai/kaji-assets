@@ -112,10 +112,15 @@ for (const name of used) {
   console.log(name, bytes.length);
 }
 const revision = digest.digest("hex");
+const officeRevision = createHash("sha256").update(JSON.stringify(scene)).digest("hex");
 // Keep the full scene hierarchy for editable exports, including non-rendered lights and staff slots.
 await writeFile("src/editor/office.json", JSON.stringify(scene, null, 2) + "\n");
 await writeFile(
   "src/maps/scene.json",
-  JSON.stringify({ revision, scenery, districts, office, floors, cast, staff }, null, 2) + "\n",
+  JSON.stringify(
+    { revision, officeRevision, scenery, districts, office, floors, cast, staff },
+    null,
+    2,
+  ) + "\n",
 );
 execFileSync("pnpm", ["exec", "vp", "fmt", "src/maps/scene.json", "src/editor/office.json"]);

@@ -18,15 +18,16 @@ import { bindFurniture } from "./picking.ts";
 import { EditorBar, TransformControls, useDraft } from "./Controls.tsx";
 
 type Floor = Exclude<Level, "skyport">;
-const name = (model: string) => displayName(model.replace(/^prop_/, ""));
 const firstIn = (list: Furniture[], room: string) =>
   list.find((p) => p.room === room && !isLocked(p)) ?? list.find((p) => p.room === room);
 
 export function OfficeEditor({ map, onClose }: { map: MapRoute; onClose: () => void }) {
   const t = useMessages();
   const m = t.editor;
+  const name = (model: string) =>
+    m.props[model as keyof typeof m.props] ?? displayName(model.replace(/^prop_/, ""));
   const { current, change, controls } = useDraft(
-    "office." + scene.revision,
+    "office." + scene.officeRevision,
     initialOffice,
     validOffice,
   );
@@ -37,6 +38,7 @@ export function OfficeEditor({ map, onClose }: { map: MapRoute; onClose: () => v
   const [model, choose] = useState("prop_plant");
   const [snap, setSnap] = useState(true);
   const [attempt, retry] = useState(0);
+  const [generation, rendered] = useState(0);
   const [status, setStatus] = useState<"loading" | "ready" | "failed">("loading");
   const canvas = useRef<HTMLCanvasElement>(null);
   const engine = useRef<ReturnType<typeof createMapRenderer> | null>(null);
@@ -45,7 +47,7 @@ export function OfficeEditor({ map, onClose }: { map: MapRoute; onClose: () => v
   const locked = !!selected && isLocked(selected);
   const latest = useRef({ current, change, snap });
   latest.current = { current, change, snap };
-  const focusRoom = room === "floor" ? "" : room;
+  const [focusRoom, focus] = useState(map.room || "");
   const topology = current.map((p) => p.id + ":" + p.model).join(",");
   useEffect(() => {
     try {
@@ -61,6 +63,7 @@ export function OfficeEditor({ map, onClose }: { map: MapRoute; onClose: () => v
       (key) => {
         const obj = latest.current.current.find((p) => p.id === key);
         if (!obj) return;
+        setRoom(obj.room);
         select(key);
       },
       (key, x, z) => {
@@ -84,7 +87,10 @@ export function OfficeEditor({ map, onClose }: { map: MapRoute; onClose: () => v
     setStatus("loading");
     void renderer.show(level, "", "game", latest.current.current).then(
       () => {
-        if (live) setStatus("ready");
+        if (live) {
+          rendered((n) => n + 1);
+          setStatus("ready");
+        }
       },
       () => {
         if (live) setStatus("failed");
@@ -104,10 +110,11 @@ export function OfficeEditor({ map, onClose }: { map: MapRoute; onClose: () => v
         selected?.id ?? "",
         new Map(scene.floors[level].rooms.map((r) => [r.id, r])),
       );
-  }, [level, current, selected, status]);
+  }, [level, current, selected, status, generation]);
 
   function openRoom(next: string) {
     setRoom(next);
+    focus(next === "floor" ? "" : next);
     select(firstIn(current, next)?.id ?? "");
   }
   const activeRoom = selected?.room ?? room;
@@ -179,12 +186,17 @@ export function OfficeEditor({ map, onClose }: { map: MapRoute; onClose: () => v
             <button
               className="icon"
               title={t.reset}
-              onClick={() => engine.current?.focus({ level, room: focusRoom }, view)}
+              onClick={() =>
+                engine.current?.focus({ level, room: room === "floor" ? "" : room }, view)
+              }
             >
               <RotateCcw />
             </button>
           </div>
-          <div className="edit-guide">{m.drag}</div>
+          <div className="edit-guide">
+            <span className="mouse">{m.drag}</span>
+            <span className="touch">{m.dragTouch}</span>
+          </div>
           {status !== "ready" && (
             <div className="edit-loading" role="status">
               {status === "loading" ? (
