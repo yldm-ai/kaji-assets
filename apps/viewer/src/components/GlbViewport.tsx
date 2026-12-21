@@ -1,5 +1,14 @@
 import type { AssetEntry } from "@kaji-assets/catalog/types";
-import { Axis3d, Grid3x3, RotateCcw, RotateCw, Sparkles, SunMedium, Triangle } from "lucide-react";
+import {
+  Axis3d,
+  Box,
+  ChevronDown,
+  Grid3x3,
+  RotateCcw,
+  RotateCw,
+  Sparkles,
+  Triangle,
+} from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
@@ -21,12 +30,12 @@ interface LoadStatus {
 
 const BACKDROPS: Record<BackdropMode, { hex: number; label: string }> = {
   dark: { hex: 0x0b0c0e, label: "Dark" },
-  neutral: { hex: 0x3b404c, label: "Neutral" },
+  neutral: { hex: 0x24262c, label: "Neutral" },
   light: { hex: 0xe6e8ed, label: "Light" },
 };
 
 const PRESET_DIRS: Record<CameraPreset, [number, number, number]> = {
-  iso: [0.65, 0.45, 0.9],
+  iso: [0.52, 0.32, 1],
   front: [0, 0.08, 1],
   back: [0, 0.08, -1],
   left: [-1, 0.08, 0],
@@ -157,7 +166,7 @@ interface GlbViewportProps {
 
 interface SceneHandle {
   applyPreset: (preset: CameraPreset) => void;
-  setModel: (root: THREE.Object3D) => void;
+  setModel: (root: THREE.Object3D, id: string) => void;
   clearModel: () => void;
   setWireframe: (enabled: boolean) => void;
   setGrid: (visible: boolean) => void;
@@ -169,6 +178,7 @@ interface SceneHandle {
 export function GlbViewport({ asset }: GlbViewportProps) {
   const hostRef = useRef<HTMLDivElement>(null);
   const handleRef = useRef<SceneHandle | null>(null);
+  const [view, setView] = useState<CameraPreset | "custom">("iso");
   const [wireframe, setWireframeState] = useState(false);
   const [showGrid, setShowGrid] = useState(true);
   const [showAxes, setShowAxes] = useState(false);
@@ -213,14 +223,20 @@ export function GlbViewport({ asset }: GlbViewportProps) {
     );
     camera.position.set(1.8, 1.2, 2.2);
 
-    const renderer = new THREE.WebGLRenderer({
-      antialias: true,
-      powerPreference: "high-performance",
-    });
+    let renderer: THREE.WebGLRenderer;
+    try {
+      renderer = new THREE.WebGLRenderer({
+        antialias: true,
+        powerPreference: "high-performance",
+      });
+    } catch {
+      setError("WebGL is unavailable. You can still browse and download the original file.");
+      return;
+    }
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     renderer.setSize(container.clientWidth, container.clientHeight);
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.05;
+    renderer.toneMappingExposure = 0.88;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     container.replaceChildren(renderer.domElement);
 
@@ -240,7 +256,9 @@ export function GlbViewport({ asset }: GlbViewportProps) {
     const hemiLight = new THREE.HemisphereLight(0xeef4ff, 0x1a1e28, 0.35);
     scene.add(hemiLight);
 
-    const grid = new THREE.GridHelper(6, 24, 0x4b5563, 0x2a2f3a);
+    const grid = new THREE.GridHelper(8, 32, 0x707583, 0x525563);
+    grid.material.transparent = true;
+    grid.material.opacity = 0.34;
     grid.visible = showGridRef.current;
     scene.add(grid);
 
@@ -259,6 +277,22 @@ export function GlbViewport({ asset }: GlbViewportProps) {
 
     const targetCenter = new THREE.Vector3(0, 0.5, 0);
     let fitDistance = 2.4;
+    let modelSize: THREE.Vector3 | undefined;
+    let displayedId: string | undefined;
+    const fitModel = (height: number) => {
+      if (!modelSize) return;
+      const { x, z } = modelSize;
+      const halfFov = THREE.MathUtils.degToRad(camera.fov / 2);
+      // Reserve room for the toolbar and fit the horizontal diagonal on portrait screens.
+      const padding = Math.max(1, (0.78 * height) / Math.max(height - 140, height * 0.5));
+      const vertical = (modelSize.length() * 0.53 * padding) / Math.sin(halfFov);
+      const horizontal =
+        (Math.hypot(x, z) * 0.56) / (camera.aspect * Math.tan(halfFov)) + modelSize.length() / 2;
+      fitDistance = Math.max(vertical, horizontal, 0.25);
+      camera.near = Math.max(0.001, fitDistance / 500);
+      camera.far = Math.max(100, fitDistance * 20);
+      camera.updateProjectionMatrix();
+    };
 
     const scheduler = createRenderScheduler({
       onFrame: () => {
@@ -269,6 +303,7 @@ export function GlbViewport({ asset }: GlbViewportProps) {
     });
 
     const onControlStart = () => {
+      setView("custom");
       scheduler.setInteracting(true);
     };
     const onControlEnd = () => {
@@ -290,6 +325,7 @@ export function GlbViewport({ asset }: GlbViewportProps) {
     document.addEventListener("visibilitychange", onVisibilityChange);
 
     const applyPreset = (preset: CameraPreset) => {
+      setView(preset);
       const [dx, dy, dz] = PRESET_DIRS[preset];
       const dir = new THREE.Vector3(dx, dy, dz).normalize();
       camera.position.copy(targetCenter).addScaledVector(dir, fitDistance);
@@ -305,9 +341,8 @@ export function GlbViewport({ asset }: GlbViewportProps) {
       scheduler.request(2);
     };
 
-    const setModel = (root: THREE.Object3D) => {
-      disposeObject(modelGroup);
-      modelGroup.clear();
+    const setModel = (root: THREE.Object3D, id: string) => {
+      clearModel();
 
       const box = new THREE.Box3().setFromObject(root);
       if (!box.isEmpty()) {
@@ -316,16 +351,15 @@ export function GlbViewport({ asset }: GlbViewportProps) {
         // Keep the authored height & ground contact (y = 0) while centering horizontally on XZ.
         root.position.set(-center.x, -box.min.y, -center.z);
         targetCenter.set(0, size.y * 0.5, 0);
-        const radius = Math.max(size.length() * 0.5, 0.25);
-        const fovRad = THREE.MathUtils.degToRad(camera.fov);
-        fitDistance = (radius / Math.sin(fovRad / 2)) * 1.15;
-        camera.near = Math.max(0.005, fitDistance / 200);
-        camera.far = Math.max(100, fitDistance * 20);
-        camera.updateProjectionMatrix();
+        modelSize = size;
+        fitModel(container.clientHeight);
       }
       modelGroup.add(root);
       setWireframe(modelGroup, wireframeRef.current);
-      applyPreset("iso");
+      // Switching between preview and source must preserve the inspected angle and zoom.
+      if (displayedId !== id) applyPreset("iso");
+      else scheduler.request(2);
+      displayedId = id;
     };
 
     handleRef.current = {
@@ -361,7 +395,13 @@ export function GlbViewport({ asset }: GlbViewportProps) {
     const resizeObserver = new ResizeObserver(() => {
       const w = Math.max(1, container.clientWidth);
       const h = Math.max(1, container.clientHeight);
+      const previousDistance = fitDistance;
       camera.aspect = w / h;
+      fitModel(h);
+      camera.position
+        .sub(controls.target)
+        .multiplyScalar(fitDistance / previousDistance)
+        .add(controls.target);
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
       scheduler.request(2);
@@ -377,6 +417,8 @@ export function GlbViewport({ asset }: GlbViewportProps) {
       controls.removeEventListener("change", onControlChange);
       resizeObserver.disconnect();
       controls.dispose();
+      grid.dispose();
+      axes.dispose();
       disposeObject(modelGroup);
       envTarget.dispose();
       pmrem.dispose();
@@ -387,10 +429,12 @@ export function GlbViewport({ asset }: GlbViewportProps) {
 
   // Load & parse only the selected model, aborting any previous download immediately.
   useEffect(() => {
+    if (!handleRef.current) return;
     const controller = new AbortController();
     let cancelled = false;
 
     setError(null);
+    handleRef.current?.clearModel();
     const cached = getCachedBuffer(modelUrl);
     setStatus(
       cached
@@ -417,7 +461,7 @@ export function GlbViewport({ asset }: GlbViewportProps) {
           disposeObject(gltf.scene);
           return;
         }
-        handleRef.current?.setModel(gltf.scene);
+        handleRef.current?.setModel(gltf.scene, asset.id);
         setStatus(null);
       } catch (err) {
         if (cancelled || controller.signal.aborted) return;
@@ -432,7 +476,7 @@ export function GlbViewport({ asset }: GlbViewportProps) {
       cancelled = true;
       controller.abort();
     };
-  }, [modelUrl, expectedBytes]);
+  }, [modelUrl, expectedBytes, asset.id]);
 
   useEffect(() => {
     handleRef.current?.setWireframe(wireframe);
@@ -454,10 +498,6 @@ export function GlbViewport({ asset }: GlbViewportProps) {
     handleRef.current?.setBackdrop(backdrop);
   }, [backdrop]);
 
-  const cycleBackdrop = () => {
-    setBackdrop((prev) => (prev === "neutral" ? "dark" : prev === "dark" ? "light" : "neutral"));
-  };
-
   const pct =
     status && status.total > 0
       ? Math.min(100, Math.round((status.loaded / status.total) * 100))
@@ -467,117 +507,110 @@ export function GlbViewport({ asset }: GlbViewportProps) {
     <div className="relative flex h-full w-full flex-col bg-canvas">
       <div ref={hostRef} className="h-full w-full" />
 
-      {/* Camera presets */}
-      <div className="pointer-events-auto absolute top-3 left-3 flex items-center gap-1 rounded-lg border border-hairline bg-surface-1/95 p-1">
-        {(["iso", "front", "back", "left", "right", "top"] as const).map((preset) => (
-          <button
-            key={preset}
-            type="button"
-            onClick={() => handleRef.current?.applyPreset(preset)}
-            className="rounded-md px-2 py-1 text-[11px] font-medium capitalize text-ink-muted transition-colors hover:bg-surface-3 hover:text-ink"
-          >
-            {preset}
-          </button>
-        ))}
-        <div className="mx-0.5 h-3.5 w-px bg-hairline" />
-        <button
-          type="button"
-          onClick={() => handleRef.current?.applyPreset("iso")}
-          title="Reset camera"
-          className="flex h-6 w-6 items-center justify-center rounded-md text-ink-subtle transition-colors hover:bg-surface-3 hover:text-ink"
-        >
-          <RotateCcw className="h-3.5 w-3.5" />
-        </button>
-      </div>
-
-      {/* Viewport toggles */}
-      <div className="pointer-events-auto absolute top-3 right-3 flex items-center gap-1 rounded-lg border border-hairline bg-surface-1/95 p-1">
-        {previewAvailable && (
-          <>
-            <button
-              type="button"
-              onClick={() => setQuality((q) => (q === "preview" ? "full" : "preview"))}
-              title={
-                effectiveQuality === "preview"
-                  ? `Fast WebP preview (${formatBytes(asset.previewBytes ?? asset.bytes)}). Click for full ${formatBytes(asset.bytes)} source.`
-                  : `Full source (${formatBytes(asset.bytes)}). Click for fast preview (${formatBytes(asset.previewBytes ?? asset.bytes)}).`
-              }
-              className={`flex items-center gap-1.5 rounded-md px-2 py-1 text-[11px] font-medium transition-colors ${
-                effectiveQuality === "full"
-                  ? "bg-primary text-white"
-                  : "text-ink-muted hover:bg-surface-3 hover:text-ink"
-              }`}
+      <div className="viewport-top">
+        <div className="camera">
+          <label>
+            <Box />
+            <select
+              aria-label="Camera view"
+              value={autoRotate ? "custom" : view}
+              onChange={(e) => {
+                setAutoRotate(false);
+                handleRef.current?.applyPreset(e.target.value as CameraPreset);
+              }}
             >
-              <Sparkles className="h-3.5 w-3.5" />
-              <span>
-                {effectiveQuality === "preview"
-                  ? `Fast (${formatBytes(asset.previewBytes ?? asset.bytes)})`
-                  : `Full (${formatBytes(asset.bytes)})`}
-              </span>
+              <option disabled value="custom">
+                Custom
+              </option>
+              <option value="iso">Isometric</option>
+              <option value="front">Front</option>
+              <option value="back">Back</option>
+              <option value="left">Left</option>
+              <option value="right">Right</option>
+              <option value="top">Top</option>
+            </select>
+            <ChevronDown />
+          </label>
+          <button
+            title="Reset camera"
+            onClick={() => {
+              setAutoRotate(false);
+              handleRef.current?.applyPreset("iso");
+            }}
+          >
+            <RotateCcw />
+          </button>
+        </div>
+        <div className="swatches">
+          {(["dark", "neutral", "light"] as const).map((mode) => (
+            <button
+              key={mode}
+              title={BACKDROPS[mode].label + " backdrop"}
+              aria-pressed={backdrop === mode}
+              onClick={() => setBackdrop(mode)}
+            >
+              <span
+                style={{ backgroundColor: "#" + BACKDROPS[mode].hex.toString(16).padStart(6, "0") }}
+              />
             </button>
-            <div className="mx-0.5 h-3.5 w-px bg-hairline" />
-          </>
-        )}
+          ))}
+        </div>
+      </div>
+      {previewAvailable && (
         <button
-          type="button"
-          onClick={() => setWireframeState((v) => !v)}
+          className="quality"
+          onClick={() => setQuality(quality === "full" ? "preview" : "full")}
+          title={
+            quality === "preview"
+              ? "Load full source (" + formatBytes(asset.bytes) + ")"
+              : "Load fast preview (" + formatBytes(asset.previewBytes ?? asset.bytes) + ")"
+          }
+        >
+          <Sparkles />
+          {effectiveQuality === "preview" ? "Fast" : "Full"} · {formatBytes(expectedBytes)}
+        </button>
+      )}
+      <div className="tools model-tools">
+        <button
           title="Wireframe"
-          className={`flex items-center gap-1.5 rounded-md px-2 py-1 text-[11px] font-medium transition-colors ${
-            wireframe ? "bg-primary text-white" : "text-ink-muted hover:bg-surface-3 hover:text-ink"
-          }`}
+          aria-pressed={wireframe}
+          onClick={() => setWireframeState(!wireframe)}
         >
-          <Triangle className="h-3.5 w-3.5" />
-          <span>Wire</span>
+          <Triangle />
+          Wire
+        </button>
+        <button title="Floor grid" aria-pressed={showGrid} onClick={() => setShowGrid(!showGrid)}>
+          <Grid3x3 />
+          Grid
         </button>
         <button
-          type="button"
-          onClick={() => setShowGrid((v) => !v)}
-          title="Floor grid"
-          className={`flex items-center gap-1.5 rounded-md px-2 py-1 text-[11px] font-medium transition-colors ${
-            showGrid ? "bg-surface-3 text-ink" : "text-ink-subtle hover:bg-surface-3 hover:text-ink"
-          }`}
-        >
-          <Grid3x3 className="h-3.5 w-3.5" />
-          <span>Grid</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => setShowAxes((v) => !v)}
           title="RGB axes (+X red, +Y green, +Z blue)"
-          className={`flex items-center gap-1.5 rounded-md px-2 py-1 text-[11px] font-medium transition-colors ${
-            showAxes ? "bg-surface-3 text-ink" : "text-ink-subtle hover:bg-surface-3 hover:text-ink"
-          }`}
+          aria-pressed={showAxes}
+          onClick={() => setShowAxes(!showAxes)}
         >
-          <Axis3d className="h-3.5 w-3.5" />
-          <span>Axes</span>
+          <Axis3d />
+          Axes
         </button>
+        <i />
         <button
-          type="button"
-          onClick={() => setAutoRotate((v) => !v)}
           title="Turntable spin"
-          className={`flex items-center gap-1.5 rounded-md px-2 py-1 text-[11px] font-medium transition-colors ${
-            autoRotate
-              ? "bg-primary text-white"
-              : "text-ink-subtle hover:bg-surface-3 hover:text-ink"
-          }`}
+          aria-pressed={autoRotate}
+          onClick={() => {
+            setView("custom");
+            setAutoRotate(!autoRotate);
+          }}
         >
-          <RotateCw className="h-3.5 w-3.5" />
-          <span>Spin</span>
-        </button>
-        <button
-          type="button"
-          onClick={cycleBackdrop}
-          title="Cycle backdrop"
-          className="flex items-center gap-1.5 rounded-md px-2 py-1 text-[11px] font-medium text-ink-muted transition-colors hover:bg-surface-3 hover:text-ink"
-        >
-          <SunMedium className="h-3.5 w-3.5" />
-          <span>{BACKDROPS[backdrop].label}</span>
+          <RotateCw />
+          Spin
         </button>
       </div>
 
       {/* Loading overlay */}
       {status && (
-        <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-canvas/45 backdrop-blur-[2px]">
+        <div
+          role="status"
+          className="pointer-events-none absolute inset-0 flex items-center justify-center bg-canvas/45 backdrop-blur-[2px]"
+        >
           <div className="w-60 rounded-lg border border-hairline bg-surface-1 p-3.5">
             <div className="mb-2 flex items-center justify-between gap-2 text-[11.5px]">
               <span className="truncate font-medium text-ink">{asset.name}</span>
@@ -607,18 +640,16 @@ export function GlbViewport({ asset }: GlbViewportProps) {
 
       {/* Error overlay */}
       {error && (
-        <div className="absolute inset-0 flex items-center justify-center p-6">
+        <div
+          role="alert"
+          className="pointer-events-none absolute inset-0 flex items-center justify-center p-6"
+        >
           <div className="max-w-md rounded-lg border border-hairline-strong bg-surface-1 p-4 text-[12.5px] text-ink-muted">
             <div className="mb-1 font-medium text-ink">Failed to load model</div>
             <div className="font-mono text-[11.5px] text-ink-subtle">{error}</div>
           </div>
         </div>
       )}
-
-      {/* Bottom coordinate legend */}
-      <div className="pointer-events-none absolute bottom-3 left-3 rounded-md border border-hairline bg-surface-1/92 px-2.5 py-1 font-mono text-[10.5px] text-ink-subtle">
-        Drag orbit · Scroll zoom · Right-drag pan · +Z front · Y=0 floor
-      </div>
     </div>
   );
 }

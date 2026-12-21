@@ -1,30 +1,36 @@
-import type { AssetCategory, AssetEntry, CatalogSnapshot } from "@kaji-assets/catalog/types";
-import { Box, Image as ImageIcon, RefreshCw, Search } from "lucide-react";
-import { useRef } from "react";
-import { formatBytes, formatNumber } from "../api.ts";
-
-export type CategoryFilter = "all" | AssetCategory;
+import type { AssetEntry, CatalogSnapshot } from "@kaji-assets/catalog/types";
+import { Box, LayoutGrid, List, RefreshCw, Search, X } from "lucide-react";
+import { type RefObject, useEffect, useRef } from "react";
+import { assetUrl, formatBytes, formatNumber } from "../api.ts";
+import { type CategoryFilter, displayName } from "../library.ts";
 
 interface SidebarProps {
   catalog: CatalogSnapshot | null;
   assets: AssetEntry[];
-  selectedId: string | null;
+  selectedId?: string;
   category: CategoryFilter;
   query: string;
   loading: boolean;
+  compact: boolean;
+  setCompact: (value: boolean) => void;
+  search: RefObject<HTMLInputElement | null>;
   onSelect: (entry: AssetEntry) => void;
   onCategoryChange: (next: CategoryFilter) => void;
   onQueryChange: (next: string) => void;
   onRefresh: () => void;
+  onReset: () => void;
 }
 
-const CATEGORIES: { id: CategoryFilter; label: string }[] = [
-  { id: "all", label: "All" },
-  { id: "cast", label: "Cast" },
-  { id: "props", label: "Props" },
-  { id: "build", label: "Build" },
-  { id: "art", label: "Art" },
-];
+const thumbnails = import.meta.glob<string>("../thumbnails/*.webp", {
+  eager: true,
+  import: "default",
+});
+
+function thumbnail(item: AssetEntry) {
+  if (item.kind === "image") return assetUrl(item);
+  if (!item.manifest?.sha256 || item.manifest.sizeMatches === false) return;
+  return thumbnails[`../thumbnails/${item.name}-${item.manifest.sha256.slice(0, 12)}.webp`];
+}
 
 export function Sidebar({
   catalog,
@@ -33,131 +39,122 @@ export function Sidebar({
   category,
   query,
   loading,
+  search,
+  compact,
+  setCompact,
   onSelect,
   onCategoryChange,
   onQueryChange,
   onRefresh,
+  onReset,
 }: SidebarProps) {
-  const inputRef = useRef<HTMLInputElement>(null);
-
-  const countFor = (cat: CategoryFilter): number => {
-    if (!catalog) return 0;
-    if (cat === "all") return catalog.assets.length;
-    return catalog.counts[cat];
-  };
+  const current = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    current.current?.scrollIntoView({ block: "nearest" });
+  }, [selectedId, compact, assets]);
 
   return (
-    <aside className="flex h-full w-72 shrink-0 flex-col border-r border-hairline bg-surface-1">
-      <div className="flex h-12 items-center justify-between border-b border-hairline px-3.5">
-        <div className="flex items-center gap-2">
-          <span className="flex h-5 w-5 items-center justify-center rounded bg-primary text-[11px] font-semibold text-white">
-            K
-          </span>
-          <span className="text-[13px] font-semibold tracking-tight text-ink">Kaji Assets</span>
-        </div>
-        <button
-          type="button"
-          onClick={onRefresh}
-          disabled={loading}
-          title="Rescan repository"
-          className="flex h-7 w-7 items-center justify-center rounded-md border border-hairline bg-surface-2 text-ink-subtle transition-colors hover:border-hairline-strong hover:text-ink disabled:opacity-50"
-        >
-          <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
-        </button>
-      </div>
-
-      <div className="space-y-2.5 border-b border-hairline p-3">
-        <div className="relative">
-          <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-ink-tertiary" />
-          <input
-            ref={inputRef}
-            type="text"
-            value={query}
-            onChange={(e) => onQueryChange(e.target.value)}
-            placeholder="Filter assets..."
-            aria-label="Filter assets"
-            className="h-8 w-full rounded-md border border-hairline bg-canvas pl-8 pr-2.5 text-[12px] text-ink placeholder:text-ink-tertiary focus:border-primary-focus focus:outline-none"
-          />
-        </div>
-
-        <div className="flex flex-wrap gap-1">
-          {CATEGORIES.map((tab) => {
-            const count = countFor(tab.id);
-            if (tab.id === "build" && count === 0) return null;
-            const active = category === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => onCategoryChange(tab.id)}
-                className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-medium transition-colors ${
-                  active
-                    ? "bg-surface-3 text-ink ring-1 ring-hairline-strong"
-                    : "text-ink-subtle hover:bg-surface-2 hover:text-ink-muted"
-                }`}
-              >
-                <span>{tab.label}</span>
-                <span className="font-mono text-[10px] text-ink-tertiary">{count}</span>
-              </button>
-            );
-          })}
+    <aside className="library-panel">
+      <div className="panel-heading">
+        <h2>Library</h2>
+        <span className="count">{assets.length}</span>
+        <div className="switcher">
+          <button title="Grid view" aria-pressed={!compact} onClick={() => setCompact(false)}>
+            <LayoutGrid />
+          </button>
+          <button title="List view" aria-pressed={compact} onClick={() => setCompact(true)}>
+            <List />
+          </button>
         </div>
       </div>
-
-      <div className="flex-1 overflow-y-auto p-1.5">
-        {assets.length === 0 ? (
-          <div className="px-3 py-8 text-center text-[12px] text-ink-tertiary">
-            {loading ? "Scanning..." : "No matching assets"}
+      <div className="search">
+        <Search />
+        <input
+          ref={search}
+          value={query}
+          onChange={(e) => onQueryChange(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.nativeEvent.isComposing) return;
+            if (e.key === "Escape" && query) {
+              e.preventDefault();
+              onQueryChange("");
+            }
+            if (e.key === "Enter" && current.current) {
+              current.current.focus();
+              current.current.click();
+            }
+          }}
+          placeholder="Search assets…"
+          aria-label="Search assets"
+        />
+        {query ? (
+          <button
+            title="Clear search"
+            onClick={() => {
+              onQueryChange("");
+              search.current?.focus();
+            }}
+          >
+            <X />
+          </button>
+        ) : (
+          <kbd>/</kbd>
+        )}
+      </div>
+      <nav aria-label="Categories">
+        {(["all", "cast", "props", "build", "art"] as const).map((id) => {
+          const count = id === "all" ? catalog?.assets.length : catalog?.counts[id];
+          if (id === "build" && !count && category !== id) return null;
+          return (
+            <button
+              key={id}
+              aria-pressed={category === id}
+              onClick={() => onCategoryChange(id)}
+              title={`${count ?? 0} assets`}
+            >
+              {id}
+            </button>
+          );
+        })}
+      </nav>
+      <div className="results">
+        {!assets.length ? (
+          <div className="empty">
+            {loading ? "Scanning…" : "No results"}
+            {(query || category !== "all") && <button onClick={onReset}>Clear filters</button>}
           </div>
         ) : (
-          <ul className="space-y-0.5">
+          <ul className={compact ? "rows" : "tiles"}>
             {assets.map((item) => {
-              const selected = item.id === selectedId;
-              const filename = item.relativePath.split("/").pop() ?? item.name;
+              const active = selectedId === item.id;
+              const src = thumbnail(item);
+              const ext = item.relativePath.split(".").pop();
               return (
                 <li key={item.id}>
                   <button
-                    type="button"
+                    className="asset"
+                    ref={active ? current : null}
+                    title={item.relativePath}
+                    aria-current={active}
                     onClick={() => onSelect(item)}
-                    className={`group flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-left transition-colors ${
-                      selected
-                        ? "bg-surface-3 text-ink ring-1 ring-primary/50"
-                        : "text-ink-muted hover:bg-surface-2 hover:text-ink"
-                    }`}
                   >
-                    {item.kind === "glb" ? (
-                      <Box
-                        className={`h-3.5 w-3.5 shrink-0 ${
-                          selected ? "text-primary-hover" : "text-ink-tertiary"
-                        }`}
-                      />
+                    <span className="thumb">
+                      {src ? <img loading="lazy" src={src} alt="" /> : <Box size={30} />}
+                    </span>
+                    <span className="caption">
+                      <strong className="truncate">{displayName(item.name)}</strong>
+                      {compact && (
+                        <span className="truncate">{item.relativePath.split("/").pop()}</span>
+                      )}
+                    </span>
+                    {compact ? (
+                      <span className="size">
+                        {formatBytes(item.bytes)}
+                        {item.glb && <small>{formatNumber(item.glb.triangles)} △</small>}
+                      </span>
                     ) : (
-                      <ImageIcon
-                        className={`h-3.5 w-3.5 shrink-0 ${
-                          selected ? "text-primary-hover" : "text-ink-tertiary"
-                        }`}
-                      />
+                      <span className="extension">{ext}</span>
                     )}
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="truncate text-[12.5px] font-medium">{item.name}</span>
-                        <span className="shrink-0 font-mono text-[10.5px] text-ink-tertiary tabular-nums">
-                          {formatBytes(item.bytes)}
-                        </span>
-                      </div>
-                      <div className="flex items-center justify-between gap-2 text-[11px] text-ink-subtle">
-                        <span className="truncate font-mono">{filename}</span>
-                        {item.glb ? (
-                          <span className="shrink-0 font-mono text-[10px] text-ink-tertiary tabular-nums">
-                            {formatNumber(item.glb.triangles)} △
-                          </span>
-                        ) : (
-                          <span className="shrink-0 text-[10px] uppercase text-ink-tertiary">
-                            {item.category}
-                          </span>
-                        )}
-                      </div>
-                    </div>
                   </button>
                 </li>
               );
@@ -165,13 +162,21 @@ export function Sidebar({
           </ul>
         )}
       </div>
-
-      {catalog && (
-        <div className="flex items-center justify-between border-t border-hairline px-3.5 py-2 text-[11px] text-ink-tertiary">
-          <span className="font-mono tabular-nums">{catalog.assets.length} files</span>
-          <span className="font-mono tabular-nums">{formatBytes(catalog.totalBytes)}</span>
-        </div>
-      )}
+      <footer>
+        {catalog && (
+          <span>
+            {catalog.assets.length} assets · {formatBytes(catalog.totalBytes)}
+          </span>
+        )}
+        <button
+          className="icon ml-auto"
+          title="Refresh catalog"
+          disabled={loading}
+          onClick={onRefresh}
+        >
+          <RefreshCw className={loading ? "animate-spin" : ""} />
+        </button>
+      </footer>
     </aside>
   );
 }
