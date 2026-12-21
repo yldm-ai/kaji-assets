@@ -254,6 +254,20 @@ const definitions = {
     { action: choice(["swap", "link", "unlink", "close"]) },
     ["action"],
   ),
+  animation: tool(
+    "animation",
+    "Read available game actions or embedded GLB clips and playback state by preview asset ID. Use clip IDs from clips, playing to play or pause, time to seek in seconds, loop and speed for playback, reset to return to the rest pose. Select either side of a comparison independently.",
+    {
+      id: str,
+      clip: str,
+      playing: flag,
+      time: numberField(0, 86400),
+      loop: flag,
+      speed: numberField(0.25, 2),
+      reset: flag,
+    },
+    ["id"],
+  ),
   viewport: tool(
     "viewport",
     "Set an open model or image view by ID, including either side of a comparison. Zoom is relative to fit. Model angles are degrees, pan in fit-distance units. Image pan is pixels. For text set query, match and wrap.",
