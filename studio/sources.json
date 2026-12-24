@@ -114,17 +114,17 @@
     }
   },
   "artwork": {
-    "motion/art/ceo.png": "6b8d195bbadf8c2a533bf3f1d11f39cd3c43725aeb185a6417c953aab39837ff",
+    "motion/art/ceo.png": "cca3a4ba69408a9562a50e1f4eef9604c4c439ce2198176250c0ef64b7015104",
     "motion/art/guide-ken.jpg": "fb9dbf2b739466b60e05dbe0035f61133cbbe3dc8b5c9b429519f292892631df",
     "motion/art/guide-luna.jpg": "dd731c36f71b4e8d7f143c3c691eb749a696709e8b924e9bd5a3a31440134400",
     "motion/art/guide-mira.jpg": "1d22224cb58f782ce368aac817b9ef0f1b88cd78c3d64022bcdcf1ca478a646c",
     "motion/art/harbor.jpg": "d5b5dce276a6d5e406aa00624532306b3b2840116ca0592e148fdc8a4dbe55bc",
-    "motion/art/ken.png": "8e4e541a8a1575531c31afb410afc376f358805d47bdfd0d07b63e8bcdcb434d",
-    "motion/art/luna.png": "6749161a9c790a7fc23212b5d5255cda120237d5a11775c869a92b1eeb15114d",
-    "motion/art/maker.png": "c428edb6fb077d2c57e8d66d9ead78bd806a28d54443e374b61d2e5146e4b3a1",
-    "motion/art/mira.png": "4c1b5c64c15b309cfdd95a96805687c48446d9bd6eddea8d40db6f95bfd53ad8",
-    "motion/art/pilot.png": "bf5cfe6c50892f1714b260e09ba4a8b84ab7b0741d12235f828ee41f53316a2e",
-    "motion/art/scout.png": "6af26488fa496be58964e4064d5d4e485477dc256f0008c39c88e9536350944f",
+    "motion/art/ken.png": "679922eb12d2813db4c24f64480e63bbc37f04de5d6f8ae99f59e5f915b2d785",
+    "motion/art/luna.png": "52b13f796278026008c2cade3464757373efe8ab54d44145a95a4051005459d7",
+    "motion/art/maker.png": "ef15c6758951a2b8ad4646673362c6485d5ed2ceb12c4fadcf576ed1b7615a28",
+    "motion/art/mira.png": "52bd8568da9692ea136a50ea45ffe4652b8668f3ccf96143333c30b2f9f06a2b",
+    "motion/art/pilot.png": "b172e00b52333b3810d53861d393f0046ab18cc8adb8077f3ba743254802d55e",
+    "motion/art/scout.png": "948bcfa99d9ba07f4705e6a8a97b98e6dae38f7ee057f47be68c73dc0e8cbcfd",
     "studio/models/blossom.png": "25d4e8e443453710649566ffab6ac2f56a5b6fb4368ef1c49a220f770fb67949",
     "studio/models/props/yldm-horizontal-reverse.svg": "0154116c43e7f27430f9b3ce0d4b25f5dc22c9b8fd4d2815d6f21e8e8b80f2ed"
   }
