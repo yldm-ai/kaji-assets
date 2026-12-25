@@ -3,7 +3,6 @@ name: Deploy Viewer to GitHub Pages
 on:
   push:
     branches: [main]
-  pull_request:
   workflow_dispatch:
 
 permissions:
@@ -46,21 +45,17 @@ jobs:
           pnpm build
 
       - name: Build static Pages bundle
-        if: github.event_name != 'pull_request'
         run: pnpm build:pages
 
       - name: Configure Pages
-        if: github.event_name != 'pull_request'
         uses: actions/configure-pages@v5
 
       - name: Upload Pages artifact
-        if: github.event_name != 'pull_request'
         uses: actions/upload-pages-artifact@v3
         with:
           path: apps/viewer/dist-pages
 
   deploy:
-    if: github.event_name != 'pull_request'
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
