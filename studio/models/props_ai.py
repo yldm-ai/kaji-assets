@@ -115,6 +115,18 @@ def material(ob, rec):
     return img
 
 
+def shrink(ob):
+    """Ship 1536 px albedo and 1024 px maps. A floor shows every shared model at once, and larger maps cost gigabytes of graphics memory without a visible gain at the camera's nearest distance. The glow is split from the full-size paint before this, so the geometry does not depend on the shipped size."""
+    for mat in ob.data.materials:
+        if not mat or not mat.use_nodes:
+            continue
+        for n in mat.node_tree.nodes:
+            if n.type == "TEX_IMAGE" and n.image:
+                edge = 1536 if n.image.name == ob.name else 1024
+                if n.image.size[0] > edge:
+                    n.image.scale(edge, edge)
+
+
 def pixels(img):
     w, h = img.size
     px = np.empty(w * h * 4, np.float32)
@@ -578,6 +590,7 @@ def main():
         bpy.ops.object.shade_smooth_by_angle(angle=math.radians(rec.get("angle", 40)))
         img = material(ob, rec)
         split_glow(ob, img, piece)
+        shrink(ob)
         ob.name = ob.data.name = piece + "_source"
         ob.hide_set(True)
         for out, (p, w, d, h, opts) in OUTPUTS.items():
