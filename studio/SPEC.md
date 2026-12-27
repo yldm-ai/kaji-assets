@@ -143,10 +143,10 @@ All Studio furniture and exhibits share a cohesive **Art Nouveau / Warm Studio**
 | Asset Class | Target Triangles | Max Triangles | Max Texture Edge | Max Materials / Draw Calls |
 | --- | --- | --- | --- | --- |
 | Source Cast (`studio/cast/*.glb`) | `30k–60k` | `125k` (legacy max) | `4096 px` | `<= 6` |
-| Runtime Hero Cast (`ceo.glb`, etc.) | `25k–45k` | `125k` | `4096 px` | `<= 6` |
-| Runtime Staff Pool (`*_staff.glb`) | `15k–40k` | `44k` (enforced by `chibi.py`) | `2048 px` | `<= 6` |
+| Runtime Hero Cast (`ceo.glb`, etc.) | `25k–45k` | `125k` | `2048 px` | `<= 6` |
+| Runtime Staff Pool (`*_staff.glb`) | `15k–40k` | `44k` (enforced by `chibi.py`) | `1024 px` | `<= 6` |
 | Source Props (`studio/props/*-ai.glb`) | `4k–32k` | `50k` | `2048–4096 px` | `1` (source) |
-| Runtime Props (`prop_*.glb`) | `4k–35k` | `50k` | `1536 px` albedo / `1024 px` maps | `<= 5` |
+| Runtime Props (`prop_*.glb`) | `4k–35k` | `50k` | `1024 px` albedo / `512 px` maps | `<= 5` |
 | Static Viewer Previews (`build:pages`) | Meshopt compressed | Same as source | `2048 px` cast / `1536 px` props (WebP) | Same as source |
 
 ---
