@@ -394,7 +394,8 @@ def build(role, source, out):
         ob.data = original.copy()
         if bone_x is None:
             hairpin(ob, role, cfg)
-        rig.export(ob, dst, 2048 if staff else 4096)
+        # The seven heroes keep 2048 px for the close-up. The staff is never nearer than the closest zoom of the floor.
+        rig.export(ob, dst, 1024 if staff else 2048)
         rig.normalize_joints(dst, cfg)
         ob.data = original
 
